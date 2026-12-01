@@ -9,33 +9,12 @@ import json
 import os
 import pathlib
 import sys
-import time
-import urllib.error
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from grade import final_answer, grade  # noqa: E402
-
-
-def chat(base_url: str, model: str, messages: list[dict], api_key: str, seed: int, max_tokens: int,
-         temperature: float) -> str:
-    body = json.dumps({"model": model, "messages": messages, "max_tokens": max_tokens,
-                       "temperature": temperature, "seed": seed}).encode()
-    req = urllib.request.Request(f"{base_url.rstrip('/')}/chat/completions", data=body, headers={
-        "Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
-    for attempt in range(8):
-        try:
-            with urllib.request.urlopen(req, timeout=300) as resp:
-                msg = json.load(resp)["choices"][0]["message"]
-                return msg.get("content") or ""
-        except (urllib.error.URLError, TimeoutError) as err:
-            if attempt == 7:
-                raise
-            if isinstance(err, urllib.error.HTTPError) and err.code < 500 and err.code != 429:
-                raise RuntimeError(f"{err.code}: {err.read()[:300]!r}") from err
-            time.sleep(min(60, 2 ** attempt))
-    raise AssertionError("unreachable")
+from openai_chat import chat  # noqa: E402
 
 
 def main() -> None:
@@ -56,9 +35,10 @@ def main() -> None:
     key = os.environ.get(args.api_key_env, "none")
 
     def run(item: dict) -> dict:
-        reply = chat(args.base_url, args.model, item["messages"], key, args.seed, args.max_tokens, args.temperature)
+        reply, usage = chat(args.base_url, args.model, item["messages"], key, seed=args.seed,
+                            max_tokens=args.max_tokens, temperature=args.temperature)
         return {"id": item["id"], "qtype": item["qtype"], "gold": item["gold"], "answer": final_answer(reply),
-                "correct": grade(reply, item["gold"]), "reply": reply}
+                "correct": grade(reply, item["gold"]), "usage": usage, "reply": reply}
 
     with ThreadPoolExecutor(args.workers) as pool:
         results = list(pool.map(run, items))
@@ -72,6 +52,8 @@ def main() -> None:
     summary = {"model": args.model, "seed": args.seed, "n": len(results),
                "accuracy": round(sum(r["correct"] for r in results) / len(results), 4),
                "no_answer_line": sum(r["answer"] is None for r in results),
+               "tokens_in": sum(r["usage"].get("prompt_tokens", 0) for r in results),
+               "tokens_out": sum(r["usage"].get("completion_tokens", 0) for r in results),
                "by_type": {t: {"n": len(v), "accuracy": round(sum(v) / len(v), 4)} for t, v in sorted(by_type.items())}}
     print(json.dumps(summary, indent=2))
 

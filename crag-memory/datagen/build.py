@@ -2,11 +2,19 @@
 
 import argparse
 import json
+import os
+import pathlib
 import random
+import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from questions import Spec, answer, build_specs
+from render_llm import render_world_llm
 from render_template import date_text, render_world
 from world import Note, World, build_world
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
+from openai_chat import chat  # noqa: E402
 
 SYSTEM_PROMPT = (
     "You answer the user's question from a memory: notes saved in earlier sessions with them, each with an id, "
@@ -67,8 +75,33 @@ def choose_notes(rng: random.Random, world: World, spec: Spec) -> list[Note]:
     return notes
 
 
-def build_items(seed: int, split: str, per_world: int) -> list[dict]:
+def rendered_world(seed: int, split: str, teacher: dict | None, cache_dir: pathlib.Path | None) -> World:
+    """The world with template notes, rewritten by the teacher when one is given (cached per world)."""
     world = render_world(build_world(seed, split))
+    if teacher is None:
+        return world
+    cache = cache_dir / f"{split}-{seed}.json" if cache_dir else None
+    if cache and cache.exists():
+        saved = json.loads(cache.read_text(encoding="utf-8"))
+        for note in world.notes:
+            note.headline, note.story, note.renderer = saved["notes"][str(note.id)]
+        return world
+
+    def complete(messages):
+        return chat(teacher["base_url"], teacher["model"], messages, teacher["key"], max_tokens=8000,
+                    temperature=0.9, seed=seed)
+
+    stats = render_world_llm(world, complete)
+    if cache:
+        notes = {str(n.id): [n.headline, n.story, n.renderer] for n in world.notes}
+        cache.write_text(json.dumps({"model": teacher["model"], "stats": stats, "notes": notes}, ensure_ascii=False),
+                         encoding="utf-8")
+    return world
+
+
+def build_items(seed: int, split: str, per_world: int, teacher: dict | None = None,
+                cache_dir: pathlib.Path | None = None) -> list[dict]:
+    world = rendered_world(seed, split, teacher, cache_dir)
     rng = random.Random(f"{split}:{seed}:items")
     specs = build_specs(rng, world)
     items, used = [], set()
@@ -95,7 +128,7 @@ def build_items(seed: int, split: str, per_world: int) -> list[dict]:
             "gold": result.gold,
             "evidence": result.evidence,
             "n_notes": len(notes),
-            "renderer": "template",
+            "renderer": "llm" if any(n.renderer == "llm" for n in notes) else "template",
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_msg}],
             "target": result.reasoning + "\nAnswer: " + result.answer,
         })
@@ -109,10 +142,26 @@ def main() -> None:
     parser.add_argument("--worlds", type=int, required=True)
     parser.add_argument("--per_world", type=int, default=4)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--teacher", default=None, help="model that rewrites notes as prose; templates only if unset")
+    parser.add_argument("--teacher_url", default="https://api.tokenfactory.nebius.com/v1")
+    parser.add_argument("--api_key_env", default="NEBIUS_API_KEY")
+    parser.add_argument("--cache_dir", default=None, help="where rewritten worlds are kept, so a rerun pays nothing")
+    parser.add_argument("--workers", type=int, default=4, help="worlds rendered at once")
+    parser.add_argument("--sft", action="store_true", help="append the target as the assistant turn")
     args = parser.parse_args()
-    with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
-        for seed in range(args.start, args.start + args.worlds):
-            for item in build_items(seed, args.split, args.per_world):
+    teacher = None
+    if args.teacher:
+        teacher = {"model": args.teacher, "base_url": args.teacher_url, "key": os.environ[args.api_key_env]}
+    cache_dir = pathlib.Path(args.cache_dir) if args.cache_dir else None
+    if cache_dir:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    seeds = range(args.start, args.start + args.worlds)
+    with ThreadPoolExecutor(args.workers if teacher else 1) as pool, \
+            open(args.out, "w", encoding="utf-8", newline="\n") as fh:
+        for items in pool.map(lambda s: build_items(s, args.split, args.per_world, teacher, cache_dir), seeds):
+            for item in items:
+                if args.sft:
+                    item["messages"] = item["messages"] + [{"role": "assistant", "content": item["target"]}]
                 fh.write(json.dumps(item, ensure_ascii=False) + "\n")
 
 

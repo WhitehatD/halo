@@ -118,34 +118,34 @@ def _decoy_sentence(rng: random.Random, world: World, f: Fact) -> str:
     return _cap(text)
 
 
-def _event_sentence(rng: random.Random, world: World, note: Note, f: Fact) -> tuple[str, str]:
+def _event_sentence(rng: random.Random, world: World, note: Note, f: Fact) -> tuple[str, str, str]:
     first = world.user.split()[0]
     when = when_text(rng, f)
     if f.key == "book":
         line = rng.choice((f"{first} finished reading {f.value} {when}.", f"{first} finished {f.value} {when}.",
                            f"{first} read the last page of {f.value} {when}."))
-        return f"Finished {f.value}", line
+        return f"Finished {f.value}", line, when
     if f.key == "trip":
         line = rng.choice((f"{first} got back from a trip to {f.value} {when}.",
                            f"{first} returned from {f.value} {when}.",
                            f"{first} came home from a few days in {f.value} {when}."))
-        return f"Trip to {f.value}", line
+        return f"Trip to {f.value}", line, when
     if f.key == "expense":
         amount = f"{f.amount:.0f} euros"
         line = rng.choice((f"{first} spent {amount} on {f.value}.", f"{first} paid {amount} for {f.value}.",
                            f"{_cap(f.value)} cost {first} {amount} this time."))
-        return f"Spending on {f.value}", line
+        return f"Spending on {f.value}", line, ""
     if f.key == "run":
         km = f"{f.amount:.0f} km"
         line = rng.choice((f"{first} ran {km} {when}.", f"{first} logged a {km} run {when}.",
                            f"{first} went for a {km} run {when}."))
-        return "Running log", line
+        return "Running log", line, when
     if f.key == "incident":
         who = who_text(world, f.owner)
         line = rng.choice((f"{_cap(who)} had an outage in {f.value} {when}.",
                            f"{f.value[:1].upper() + f.value[1:]} of {who} went down {when}.",
                            f"There was an incident with {f.value} on {who} {when}."))
-        return f"Incident: {f.value}", line
+        return f"Incident: {f.value}", line, when
     raise ValueError(f"no template for event kind {f.key!r}")
 
 
@@ -156,9 +156,17 @@ def render_note(world: World, note: Note, history_index: dict[tuple[str, str], l
         note.headline = "Small talk"
         note.story = " ".join(rng.sample(pools.CHATTER, 1) + rng.sample(pools.FILLER, 1))
         return
-    lines, headlines = [], []
+    lines, headlines, anchors = [], [], []
     for f in note.facts:
         who = who_text(world, f.owner)
+        if f.owner.startswith("project:"):
+            anchors.append(f.owner.split(":", 1)[1])
+        elif f.owner != "user":
+            anchors.append(f"{f.owner} {world.relatives[f.owner]}")
+        if f.kind != "decoy":
+            anchors.append(f.value if f.key != "run" else "")
+            if f.amount is not None:
+                anchors.append(f"{f.amount:.0f} {'km' if f.key == 'run' else 'euros'}")
         if f.kind == "attr":
             ids = history_index[(f.owner, f.key)]
             table = CHANGED_ATTR if ids.index(note.id) > 0 and f.key in CHANGED_ATTR else FIRST_ATTR
@@ -172,15 +180,19 @@ def render_note(world: World, note: Note, history_index: dict[tuple[str, str], l
             headlines.append(HEADLINE_PREF[f.key].format(v=f.value))
         elif f.kind == "decoy":
             lines.append(_decoy_sentence(rng, world, f))
+            anchors.append(lines[-1])
         else:
-            headline, line = _event_sentence(rng, world, note, f)
+            headline, line, when = _event_sentence(rng, world, note, f)
             lines.append(line)
+            if when:
+                anchors.append(when)
             headlines.append(headline)
     filler = rng.sample(pools.FILLER, rng.randint(1, 3))
     if rng.random() < 0.6:
         filler.insert(0, rng.choice(pools.CHATTER))
     note.headline = "; ".join(headlines) if headlines else "Plans and ideas"
     note.story = " ".join(lines + filler)
+    note.anchors = [a for a in anchors if a]
 
 
 def history_index(world: World) -> dict[tuple[str, str], list[int]]:

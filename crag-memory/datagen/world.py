@@ -55,6 +55,8 @@ class Note:
     facts: list[Fact]
     headline: str = ""
     story: str = ""
+    anchors: list[str] = field(default_factory=list)  # phrases a rewrite must keep verbatim
+    renderer: str = "template"
 
 
 @dataclass

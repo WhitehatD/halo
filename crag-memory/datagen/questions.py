@@ -250,7 +250,7 @@ def answer(spec: Spec, shown: list[Note], world: World, rng: random.Random) -> A
                 why += f" #{n.id} is about {who_text(world, f.owner)}, not {who_text(world, spec.owner)}."
             return _unknown(why, [], [], q)
         n, f = hits[-1]
-        step = (f"Only one note sets it." if len(hits) == 1 else
+        step = ("Only one note sets it." if len(hits) == 1 else
                 f"The newest of these is #{n.id} ({date_text(n.date)}), so the earlier values are out of date.")
         qtype = "single" if len(hits) == 1 else "latest"
         gold = {"type": "text", "value": f.value, "aliases": _aliases(f.value)}
