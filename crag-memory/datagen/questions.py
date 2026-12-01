@@ -217,6 +217,50 @@ def _num(x: float) -> str:
     return str(int(x)) if float(x).is_integer() else f"{x:.2f}"
 
 
+def _month_days(year: int, month: int) -> int:
+    nxt = dt.date(year + month // 12, month % 12 + 1, 1)
+    return (nxt - dt.timedelta(days=1)).day
+
+
+def _day_count(a: dt.date, b: dt.date) -> str:
+    """Days from a to b (a <= b) counted month by month with a running total, ending in the total."""
+    if (a.year, a.month) == (b.year, b.month):
+        return f"Both are in {b.strftime('%B %Y')}: {b.day} - {a.day} = {(b - a).days} days."
+    rest = _month_days(a.year, a.month) - a.day
+    lines = [f"Rest of {a.strftime('%B %Y')} after day {a.day}: {_month_days(a.year, a.month)} - {a.day} = {rest}."]
+    total, y, m = rest, a.year, a.month
+    while True:
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        if (y, m) == (b.year, b.month):
+            break
+        days = _month_days(y, m)
+        lines.append(f"{dt.date(y, m, 1).strftime('%B %Y')}: {days} days, running total {total} + {days} = {total + days}.")
+        total += days
+    lines.append(f"{b.strftime('%B %Y')} up to day {b.day}: {b.day}, running total {total} + {b.day} = {total + b.day}.")
+    assert total + b.day == (b - a).days
+    return "\n".join(lines)
+
+
+def _running_sum(values: list[float]) -> str:
+    if len(values) == 1:
+        return f"Only one amount: {_num(values[0])}."
+    total, steps = values[0], []
+    for v in values[1:]:
+        steps.append(f"{_num(total)} + {_num(v)} = {_num(total + v)}")
+        total += v
+    return "Adding them one at a time: " + "; ".join(steps) + "."
+
+
+def _before_check(world: World, hits: list, when: dt.date) -> str:
+    """Which cited values were set on or before `when`, said explicitly."""
+    on_or_before = [f"#{n.id} ({date_text(f.date)})" for n, f in hits if f.date <= when]
+    after = [f"#{n.id} ({date_text(f.date)})" for n, f in hits if f.date > when]
+    out = "Set on or before " + date_text(when) + ": " + (", ".join(on_or_before) if on_or_before else "none") + "."
+    if after:
+        out += " Set after it: " + ", ".join(after) + "."
+    return out
+
+
 def _unknown(reason: str, cited: list[str], ids: list[int], question: str, qtype: str = "abstain") -> Answered:
     body = ("\n".join(cited) + "\n" if cited else "") + reason
     return Answered(qtype, {"type": "unknown"}, ids, body, "unknown", question)
@@ -282,28 +326,36 @@ def answer(spec: Spec, shown: list[Note], world: World, rng: random.Random) -> A
         en, ef = ev[-1]
         before = [(n, f) for n, f in hits if f.date <= ef.date]
         lines = [_cite(world, en, ef)] + cited
+        check = f"That happened on {date_text(ef.date)}. " + _before_check(world, hits, ef.date)
         if not before:
-            return _unknown(f"No value shown was set on or before {date_text(ef.date)}.", lines, [en.id] + ids, q)
+            return _unknown(check + " So no value was set yet then.", lines, [en.id] + ids, q)
         n, f = before[-1]
-        step = f"That happened on {date_text(ef.date)}; the last value set on or before then is in #{n.id}."
+        step = check + f" The last of those is #{n.id}."
         gold = {"type": "text", "value": f.value, "aliases": _aliases(f.value)}
         return Answered("multi_hop", gold, [en.id] + ids, "\n".join(lines) + "\n" + step, f.value, q)
 
     if spec.op == "attr_asof":
         (when,) = spec.args
         before = [(n, f) for n, f in hits if f.date <= when]
+        check = _before_check(world, hits, when)
         if not before:
-            return _unknown(f"No note shown gives a value on or before {date_text(when)}.", cited, ids, q)
+            return _unknown(check + " So no value was set yet then.", cited, ids, q)
         n, f = before[-1]
-        step = f"The last value set on or before {date_text(when)} is in #{n.id}."
+        step = check + f" The last of those is #{n.id}."
         gold = {"type": "text", "value": f.value, "aliases": _aliases(f.value)}
         return Answered("as_of", gold, ids, "\n".join(cited) + "\n" + step, f.value, q)
 
     if spec.op in ("count", "sum", "max", "list", "first", "last"):
+        window_note = ""
         if spec.args and spec.args[0] == "month":
             _, year, month = spec.args
+            label = dt.date(year, month, 1).strftime("%B %Y")
+            outside = [f"#{n.id} ({date_text(f.date)})" for n, f in hits if (f.date.year, f.date.month) != (year, month)]
             hits = [(n, f) for n, f in hits if (f.date.year, f.date.month) == (year, month)]
             ids, cited = [n.id for n, _ in hits], [_cite(world, n, f) for n, f in hits]
+            if outside:
+                window_note = (f"Outside {label}, so not counted: "
+                               + ", ".join(outside) + ".\n")
         elif spec.args:  # count filtered by item
             hits = [(n, f) for n, f in hits if f.value == spec.args[0]]
             ids, cited = [n.id for n, _ in hits], [_cite(world, n, f) for n, f in hits]
@@ -312,11 +364,12 @@ def answer(spec: Spec, shown: list[Note], world: World, rng: random.Random) -> A
         qtype = "aggregate" if spec.op in ("count", "sum", "max", "list") else "temporal"
         if spec.op == "count":
             val, gold = _num(len(hits)), {"type": "number", "value": len(hits)}
-            step = f"That is {len(hits)} in total."
+            step = window_note + "Counting them: " + ", ".join(
+                f"{i + 1}) #{n.id}" for i, (n, _) in enumerate(hits)) + f". That is {len(hits)}."
         elif spec.op == "sum":
             total = sum(f.amount for _, f in hits)
             val, gold = _num(total), {"type": "number", "value": total}
-            step = "Adding them: " + " + ".join(_num(f.amount) for _, f in hits) + f" = {_num(total)}."
+            step = window_note + _running_sum([f.amount for _, f in hits])
         elif spec.op == "max":
             top = max(f.amount for _, f in hits)
             val, gold = _num(top), {"type": "number", "value": top}
@@ -339,7 +392,8 @@ def answer(spec: Spec, shown: list[Note], world: World, rng: random.Random) -> A
                             [], [], q)
         n, f = match[-1]
         days = (world.today - f.date).days
-        step = f"Today is {date_text(world.today)}; from {date_text(f.date)} that is {days} days."
+        step = (f"Today is {date_text(world.today)}. Counting from {date_text(f.date)}:\n"
+                + _day_count(f.date, world.today) + f"\nThat is {days} days.")
         return Answered("temporal", {"type": "number", "value": days}, [n.id],
                         _cite(world, n, f) + "\n" + step, str(days), q)
 
@@ -354,7 +408,9 @@ def answer(spec: Spec, shown: list[Note], world: World, rng: random.Random) -> A
                             seen, [n.id for n, _ in fa + fb], q)
         (na, xa), (nb, xb) = fa[-1], fb[-1]
         days = abs((xb.date - xa.date).days)
-        step = f"From {date_text(xa.date)} to {date_text(xb.date)} is {days} days."
+        lo, hi = sorted((xa.date, xb.date))
+        step = (f"Counting from {date_text(lo)} to {date_text(hi)}:\n" + _day_count(lo, hi)
+                + f"\nThat is {days} days.")
         return Answered("temporal", {"type": "number", "value": days}, [na.id, nb.id],
                         _cite(world, na, xa) + "\n" + _cite(world, nb, xb) + "\n" + step, str(days), q)
 

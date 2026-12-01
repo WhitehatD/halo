@@ -5,13 +5,14 @@
   python -m modal run crag-memory/modal_train.py::train     # the full SFT run in the config
 """
 
+import os
 import pathlib
 import subprocess
 
 import modal
 
 HERE = pathlib.Path(__file__).parent
-CONFIG = "ministral3-3b-memory-sft.yaml"
+CONFIG = os.environ.get("CRAG_SFT_CONFIG", "ministral3-3b-memory-sft-v2.yaml")
 GPU = "H200"  # 141 GB: a full fine-tune of the 3B composite with 8k rows fits with room to spare
 
 app = modal.App("crag-memory-ministral3")

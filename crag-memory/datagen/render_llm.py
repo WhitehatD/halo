@@ -54,7 +54,7 @@ def _parse(reply: str) -> dict[int, dict]:
 def rejection(note, headline: str, story: str, allowed: frozenset[str] = frozenset()) -> str | None:
     """Why a rewrite of note must be refused, or None when it keeps every fact and adds none.
 
-    `allowed` names entities that may appear although the template note did not use them (the user's surname).
+    `allowed` names entities that may appear although the template note did not use them (the user's own names).
     """
     old = f"{note.headline}\n{note.story}"
     new = f"{headline}\n{story}"
@@ -78,7 +78,7 @@ def render_world_llm(world: World, complete, batch: int = 12, workers: int = 4) 
     """Rewrite world's notes in place with complete(messages) -> (text, usage); returns counts and usage."""
     stats = {"kept": 0, "rejected": 0, "reasons": {}, "prompt_tokens": 0, "completion_tokens": 0}
     chunks = [world.notes[i:i + batch] for i in range(0, len(world.notes), batch)]
-    allowed = frozenset(world.user.split()[1:])
+    allowed = frozenset(world.user.split())
 
     def ask(chunk):
         return complete([{"role": "system", "content": SYSTEM}, {"role": "user", "content": _payload(world, chunk)}])

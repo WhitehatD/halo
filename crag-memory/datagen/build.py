@@ -89,7 +89,7 @@ def rendered_world(seed: int, split: str, teacher: dict | None, cache_dir: pathl
 
     def complete(messages):
         return chat(teacher["base_url"], teacher["model"], messages, teacher["key"], max_tokens=8000,
-                    temperature=0.9, seed=seed)
+                    temperature=0.9, seed=seed, extra=teacher.get("extra"))
 
     stats = render_world_llm(world, complete)
     if cache:
@@ -147,11 +147,14 @@ def main() -> None:
     parser.add_argument("--api_key_env", default="NEBIUS_API_KEY")
     parser.add_argument("--cache_dir", default=None, help="where rewritten worlds are kept, so a rerun pays nothing")
     parser.add_argument("--workers", type=int, default=4, help="worlds rendered at once")
+    parser.add_argument("--no_thinking", action="store_true", help="ask the teacher to skip its reasoning")
     parser.add_argument("--sft", action="store_true", help="append the target as the assistant turn")
     args = parser.parse_args()
     teacher = None
     if args.teacher:
-        teacher = {"model": args.teacher, "base_url": args.teacher_url, "key": os.environ[args.api_key_env]}
+        teacher = {"model": args.teacher, "base_url": args.teacher_url, "key": os.environ[args.api_key_env],
+                   "extra": {"chat_template_kwargs": {"thinking": False}}
+                   if args.no_thinking and "api.mistral.ai" not in args.teacher_url else None}
     cache_dir = pathlib.Path(args.cache_dir) if args.cache_dir else None
     if cache_dir:
         cache_dir.mkdir(parents=True, exist_ok=True)
