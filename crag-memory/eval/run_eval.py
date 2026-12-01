@@ -24,17 +24,17 @@ def chat(base_url: str, model: str, messages: list[dict], api_key: str, seed: in
                        "temperature": temperature, "seed": seed}).encode()
     req = urllib.request.Request(f"{base_url.rstrip('/')}/chat/completions", data=body, headers={
         "Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
-    for attempt in range(5):
+    for attempt in range(8):
         try:
             with urllib.request.urlopen(req, timeout=300) as resp:
                 msg = json.load(resp)["choices"][0]["message"]
                 return msg.get("content") or ""
         except (urllib.error.URLError, TimeoutError) as err:
-            if attempt == 4:
+            if attempt == 7:
                 raise
             if isinstance(err, urllib.error.HTTPError) and err.code < 500 and err.code != 429:
                 raise RuntimeError(f"{err.code}: {err.read()[:300]!r}") from err
-            time.sleep(2 ** attempt)
+            time.sleep(min(60, 2 ** attempt))
     raise AssertionError("unreachable")
 
 

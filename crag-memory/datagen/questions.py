@@ -14,6 +14,20 @@ NOUN = {
     "framework": "web framework", "staging_port": "staging port",
 }
 NOW_TEMPLATES = ("What is {poss} {noun} now?", "What's {poss} current {noun}?", "Remind me, what is {poss} {noun}?")
+PREVIOUS_TEMPLATES = ("What was {poss} {noun} before the current one?", "What was {poss} previous {noun}?")
+PLURAL = {"city": "home cities", "employer": "employers", "car": "cars", "role": "job titles"}
+HOP = {  # event kind -> (attribute asked about, question template)
+    "trip": (("city", "Which city was I living in when I got back from {item}?"),
+             ("employer", "Where was I working when I got back from {item}?")),
+    "book": (("city", "Which city was I living in when I finished {item}?"),
+             ("employer", "Who was my employer when I finished {item}?")),
+}
+WINDOW = {
+    "book": ("count", "How many books did I finish in {month}?"),
+    "trip": ("count", "How many trips did I come back from in {month}?"),
+    "expense": ("sum", "How much did I spend on {cat} in {month}, in euros?"),
+    "run": ("sum", "How many kilometres did I run in {month}?"),
+}
 ASOF_TEMPLATES = ("What was {poss} {noun} on {date}?", "On {date}, what was {poss} {noun}?")
 DISHES = {
     "vegan": ("a lentil and spinach curry", "a chickpea and roasted pepper salad", "mushroom risotto made with olive oil"),
@@ -77,6 +91,10 @@ def _attr_specs(rng: random.Random, world: World) -> tuple[list[Spec], list[Spec
                 when = facts[i].date + dt.timedelta(days=rng.randint(1, gap - 1))
                 text = rng.choice(ASOF_TEMPLATES).format(poss=poss, noun=NOUN[key], date=date_text(when))
                 asof.append(Spec("attr_asof", text, owner, key, (when,)))
+            asof.append(Spec("previous", rng.choice(PREVIOUS_TEMPLATES).format(poss=poss, noun=NOUN[key]), owner, key))
+            if owner == "user" and key in PLURAL:
+                now.append(Spec("distinct", f"Going by the notes, how many different {PLURAL[key]} have I had?",
+                                owner, key))
     missing = [("user", k) for k in PERSON_ATTRS if ("user", k) not in held]
     missing += [(r, k) for r in world.relatives for k in RELATIVE_ATTRS if (r, k) not in held]
     missing += [(r, rng.choice(RELATIVE_ATTRS)) for r in RELATIONS if r not in world.relatives]
@@ -132,7 +150,21 @@ def _event_specs(rng: random.Random, world: World) -> tuple[list[Spec], list[Spe
             agg.append(Spec("count", f"How many incidents has the {name} project had?", owner, kind))
             svc = rng.choice(facts).value
             agg.append(Spec("count", f"How many times did {svc} of the {name} project go down?", owner, kind, (svc,)))
-    return agg, temporal, premise
+    for kind, facts in events.items():
+        if kind in WINDOW:
+            op, template = WINDOW[kind]
+            f = rng.choice(facts)
+            month = f.date.strftime("%B %Y")
+            agg.append(Spec(op, template.format(month=month, cat=f.value), f.owner, kind,
+                            ("month", f.date.year, f.date.month)))
+    held = {f.key for _, f in world.facts() if f.kind == "attr" and f.owner == "user"}
+    hops = []
+    for kind, options in HOP.items():
+        for key, template in options:
+            if kind in events and key in held:
+                f = rng.choice(events[kind])
+                hops.append(Spec("hop", template.format(item=f.value), "user", key, (kind, f.value)))
+    return agg, temporal + hops, premise
 
 
 def _pref_specs(world: World) -> list[Spec]:
@@ -175,7 +207,10 @@ def gist(world: World, f: Fact) -> str:
 
 
 def _cite(world: World, note: Note, f: Fact) -> str:
-    return f"- #{note.id} ({date_text(note.date)}): {gist(world, f)}."
+    line = f"- #{note.id} ({date_text(note.date)}): {gist(world, f)}."
+    if f.kind == "event" and f.relative_day:
+        line += f" (The note counts {f.relative_day} day{'s' if f.relative_day > 1 else ''} back from its own date.)"
+    return line
 
 
 def _num(x: float) -> str:
@@ -221,6 +256,39 @@ def answer(spec: Spec, shown: list[Note], world: World, rng: random.Random) -> A
         gold = {"type": "text", "value": f.value, "aliases": _aliases(f.value)}
         return Answered(qtype, gold, ids, "\n".join(cited) + "\n" + step, f.value, q)
 
+    if spec.op == "previous":
+        if len(hits) < 2:
+            why = ("Only one value is recorded, so there is no earlier one." if hits else
+                   f"No note gives {who_text(world, spec.owner)}'s {NOUN[spec.key]}.")
+            return _unknown(why, cited, ids, q)
+        n, f = hits[-2]
+        step = f"The newest is #{hits[-1][0].id}; the one before it is #{n.id}."
+        gold = {"type": "text", "value": f.value, "aliases": _aliases(f.value)}
+        return Answered("previous", gold, ids, "\n".join(cited) + "\n" + step, f.value, q)
+
+    if spec.op == "distinct":
+        if not hits:
+            return None
+        values = list(dict.fromkeys(f.value for _, f in hits))
+        step = f"The distinct values are {', '.join(values)}: {len(values)}."
+        return Answered("aggregate", {"type": "number", "value": len(values)}, ids,
+                        "\n".join(cited) + "\n" + step, str(len(values)), q)
+
+    if spec.op == "hop":
+        kind, item = spec.args
+        ev = [(n, f) for n in shown for f in n.facts if f.kind == "event" and f.key == kind and f.value == item]
+        if not ev:
+            return _unknown(f"No note records {item}, so there is no date to look up.", cited, ids, q)
+        en, ef = ev[-1]
+        before = [(n, f) for n, f in hits if f.date <= ef.date]
+        lines = [_cite(world, en, ef)] + cited
+        if not before:
+            return _unknown(f"No value shown was set on or before {date_text(ef.date)}.", lines, [en.id] + ids, q)
+        n, f = before[-1]
+        step = f"That happened on {date_text(ef.date)}; the last value set on or before then is in #{n.id}."
+        gold = {"type": "text", "value": f.value, "aliases": _aliases(f.value)}
+        return Answered("multi_hop", gold, [en.id] + ids, "\n".join(lines) + "\n" + step, f.value, q)
+
     if spec.op == "attr_asof":
         (when,) = spec.args
         before = [(n, f) for n, f in hits if f.date <= when]
@@ -232,7 +300,11 @@ def answer(spec: Spec, shown: list[Note], world: World, rng: random.Random) -> A
         return Answered("as_of", gold, ids, "\n".join(cited) + "\n" + step, f.value, q)
 
     if spec.op in ("count", "sum", "max", "list", "first", "last"):
-        if spec.args:  # count filtered by item
+        if spec.args and spec.args[0] == "month":
+            _, year, month = spec.args
+            hits = [(n, f) for n, f in hits if (f.date.year, f.date.month) == (year, month)]
+            ids, cited = [n.id for n, _ in hits], [_cite(world, n, f) for n, f in hits]
+        elif spec.args:  # count filtered by item
             hits = [(n, f) for n, f in hits if f.value == spec.args[0]]
             ids, cited = [n.id for n, _ in hits], [_cite(world, n, f) for n, f in hits]
         if not hits:

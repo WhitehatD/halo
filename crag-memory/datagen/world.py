@@ -101,7 +101,7 @@ def build_world(seed: int, split: str) -> World:
     relatives = dict(zip(relations, rng.sample(names, len(relations))))
     projects = rng.sample(pools.entity_pool("project", split), rng.randint(1, 2))
 
-    n_sessions = rng.randint(20, 45)
+    n_sessions = rng.randint(35, 70)
     start = dt.date(2025, 1, 1) + dt.timedelta(days=rng.randint(0, 540))
     dates, day = [], start
     for _ in range(n_sessions):
@@ -145,39 +145,96 @@ def build_world(seed: int, split: str) -> World:
     for kind in rng.sample(EVENT_KINDS, rng.randint(3, 5)):
         _add_events(rng, kind, split, slots, dates, projects, add)
 
-    for slot in rng.sample(slots, rng.randint(6, 14)):
+    for slot, subject, fact in _decoys(rng, split, pending, dates, slots):
+        add(slot, subject, fact)
+
+    for slot in rng.sample(slots, rng.randint(15, 35)):
         pending.append((slot, "user.chatter", []))
 
+    pending = _bundle_sessions(rng, pending)
     pending.sort(key=lambda p: (p[0], p[1]))
     notes = [Note(i + 1, dates[slot], subject, facts) for i, (slot, subject, facts) in enumerate(pending)]
     return World(seed, split, user, relatives, projects, today, notes)
 
 
+KM = (3, 4, 5, 6, 7, 8, 10, 12, 15, 21)
+EVENT_SUBJECT = {"book": "user.books", "trip": "user.travel", "expense": "user.spending", "run": "user.running"}
+SESSION_SUBJECTS = ("user.session-notes", "user.catch-up", "user.weekly-checkin")
+
+
+def _event(kind: str, owner: str, value: str, note_date: dt.date, back: int, amount: float | None = None) -> Fact:
+    return Fact("event", owner, kind, value, note_date - dt.timedelta(days=back), amount=amount, relative_day=back)
+
+
 def _add_events(rng, kind, split, slots, dates, projects, add) -> None:
-    count = rng.randint(2, 8)
+    count = rng.randint(3, 10)
     picks = sorted(rng.sample(slots, count))
     if kind == "book":
         titles = rng.sample(pools.entity_pool("title", split), count)
         for slot, title in zip(picks, titles):
-            add(slot, "user.books", Fact("event", "user", "book", title, dates[slot]))
+            add(slot, "user.books", _event("book", "user", title, dates[slot], rng.choice((0, 0, 1, 2))))
     elif kind == "trip":
         cities = rng.sample(pools.entity_pool("city", split), count)
         for slot, city in zip(picks, cities):
-            back = rng.choice((0, 1, 1, 2))
-            add(slot, "user.travel", Fact("event", "user", "trip", city, dates[slot] - dt.timedelta(days=back),
-                                          relative_day=back))
+            add(slot, "user.travel", _event("trip", "user", city, dates[slot], rng.choice((0, 1, 1, 2, 3, 4, 5, 6))))
     elif kind == "expense":
         category = rng.choice(pools.EXPENSE_CATEGORIES)
         for slot in picks:
-            amount = float(rng.randrange(8, 240))
-            add(slot, "user.spending", Fact("event", "user", "expense", category, dates[slot], amount=amount))
+            add(slot, "user.spending", _event("expense", "user", category, dates[slot], 0, float(rng.randrange(8, 240))))
     elif kind == "run":
         for slot in picks:
-            km = float(rng.choice((3, 4, 5, 6, 7, 8, 10, 12, 15, 21)))
-            add(slot, "user.running", Fact("event", "user", "run", "run", dates[slot], amount=km))
+            add(slot, "user.running", _event("run", "user", "run", dates[slot], rng.choice((0, 0, 1, 2, 3)),
+                                             float(rng.choice(KM))))
     elif kind == "incident":
         project = rng.choice(projects)
         for slot in picks:
-            service = rng.choice(pools.INCIDENT_SERVICES)
-            add(slot, f"{project.lower()}.incidents",
-                Fact("event", f"project:{project}", "incident", service, dates[slot]))
+            add(slot, f"{project.lower()}.incidents", _event("incident", f"project:{project}",
+                rng.choice(pools.INCIDENT_SERVICES), dates[slot], rng.choice((0, 0, 1, 2, 3))))
+
+
+def _decoys(rng, split, pending, dates, slots) -> list[tuple[int, str, Fact]]:
+    """Plans, refusals and abandoned attempts near real facts: mentioned, never true, never counted."""
+    held: dict[tuple[str, str], tuple[str, set[str], Fact]] = {}
+    for _, subject, facts in pending:
+        for f in facts:
+            entry = held.setdefault((f.owner, f.key), (subject, set(), f))
+            entry[1].add(f.value)
+    candidates = []
+    for (owner, key), (subject, values, sample) in held.items():
+        if sample.kind == "pref" or key in ("role", "pet", "staging_port") or (owner != "user" and key in
+                                                                               ("city", "employer")):
+            continue
+        if key in ("expense", "run", "incident"):
+            value = sample.value if key != "incident" else rng.choice(pools.INCIDENT_SERVICES)
+        else:
+            pool = {"city": "city", "employer": "company", "book": "title", "trip": "city"}.get(key)
+            choices = pools.entity_pool(pool, split) if pool else PERSON_ATTRS.get(key) or PROJECT_ATTRS[key]
+            value = rng.choice([c for c in choices if c not in values])
+        candidates.append((owner, key, subject, value, sample.kind))
+    out = []
+    for owner, key, subject, value, kind in rng.sample(candidates, min(len(candidates), rng.randint(5, 12))):
+        slot = rng.choice(slots)
+        amount = float(rng.randrange(8, 240)) if key == "expense" else float(rng.choice(KM)) if key == "run" else None
+        back = rng.choice((0, 1, 2)) if kind == "event" else 0
+        fact = Fact("decoy", owner, key, value, dates[slot] - dt.timedelta(days=back), amount=amount,
+                    relative_day=back)
+        out.append((slot, subject if rng.random() < 0.6 else "user.plans", fact))
+    return out
+
+
+def _bundle_sessions(rng, pending):
+    """Merge some sessions' single-fact notes into one note under a generic subject, as a real session note."""
+    by_slot: dict[int, list] = {}
+    for entry in pending:
+        by_slot.setdefault(entry[0], []).append(entry)
+    out = []
+    for slot, entries in by_slot.items():
+        with_facts = [e for e in entries if e[2]]
+        if len(with_facts) >= 2 and rng.random() < 0.45:
+            merged = [f for e in with_facts[:4] for f in e[2]]
+            out.append((slot, rng.choice(SESSION_SUBJECTS), merged))
+            out.extend(with_facts[4:])
+            out.extend(e for e in entries if not e[2])
+        else:
+            out.extend(entries)
+    return out

@@ -57,7 +57,25 @@ PREF = {
 HEADLINE_PREF = {"diet": "Diet: {v}", "seat": "Seat preference: {v}", "meetings": "Meetings: {v}",
                  "merge": "Merge policy: {v}"}
 
-DAY_WORDS = {0: "today", 1: "yesterday", 2: "two days ago"}
+DAY_WORDS = {0: "today", 1: "yesterday", 2: "two days ago", 3: "three days ago"}
+DECOY = {
+    "city": ("{who} is thinking about moving to {v}, but nothing is decided.",
+             "{who} looked at flats in {v} but decided to stay put."),
+    "employer": ("{who} had an interview at {v} but turned the offer down.",
+                 "{who} was approached by a recruiter from {v} and said no."),
+    "car": ("{who} test-drove {v} but did not buy it.", "{who} considered buying {v} and decided against it."),
+    "sport": ("{who} tried one {v} class and did not go back.",),
+    "database": ("The team looked at {v} for {who} but kept the current database.",),
+    "host": ("Moving {who} to {v} was discussed and rejected.",),
+    "ci": ("A trial of {v} for {who} was abandoned.",),
+    "framework": ("A rewrite of {who} in {v} was proposed and shelved.",),
+    "book": ("{who} started {v} but gave up halfway.", "{who} bought {v} and has not started it yet."),
+    "trip": ("{who} planned a trip to {v} but cancelled it.", "{who} is thinking about visiting {v} next spring."),
+    "expense": ("{who} looked at {v} for {amount} but did not buy anything.",
+                "{who} got a quote of {amount} for {v} and declined it."),
+    "run": ("{who} meant to run {amount} {when} but skipped it.", "{who} planned a {amount} run {when} and cancelled it."),
+    "incident": ("A false alarm about {v} on {who} turned out to be nothing {when}.",),
+}
 
 
 def date_text(d: dt.date) -> str:
@@ -83,12 +101,29 @@ def _uncap(s: str) -> str:
     return s if s[1:2].isupper() else s[:1].lower() + s[1:]
 
 
+def when_text(rng: random.Random, f: Fact) -> str:
+    """How a note says when an event happened: a relative word, a weekday or the date."""
+    if rng.random() < 0.3:
+        return f"on {date_text(f.date)}"
+    if f.relative_day in DAY_WORDS:
+        return DAY_WORDS[f.relative_day]
+    return f"last {f.date.strftime('%A')}"
+
+
+def _decoy_sentence(rng: random.Random, world: World, f: Fact) -> str:
+    who = who_text(world, f.owner)
+    unit = "km" if f.key == "run" else "euros"
+    amount = f"{f.amount:.0f} {unit}" if f.amount is not None else ""
+    text = rng.choice(DECOY[f.key]).format(who=who, v=f.value, amount=amount, when=when_text(rng, f))
+    return _cap(text)
+
+
 def _event_sentence(rng: random.Random, world: World, note: Note, f: Fact) -> tuple[str, str]:
     first = world.user.split()[0]
-    when = DAY_WORDS[f.relative_day] if rng.random() < 0.7 else f"on {date_text(f.date)}"
+    when = when_text(rng, f)
     if f.key == "book":
-        line = rng.choice((f"{first} finished reading {f.value}.", f"{first} just finished {f.value}.",
-                           f"{first} read {f.value} to the end and liked it."))
+        line = rng.choice((f"{first} finished reading {f.value} {when}.", f"{first} finished {f.value} {when}.",
+                           f"{first} read the last page of {f.value} {when}."))
         return f"Finished {f.value}", line
     if f.key == "trip":
         line = rng.choice((f"{first} got back from a trip to {f.value} {when}.",
@@ -128,18 +163,23 @@ def render_note(world: World, note: Note, history_index: dict[tuple[str, str], l
             ids = history_index[(f.owner, f.key)]
             table = CHANGED_ATTR if ids.index(note.id) > 0 and f.key in CHANGED_ATTR else FIRST_ATTR
             lines.append(_cap(rng.choice(table[f.key]).format(who=who, v=f.value)))
-            headlines.append(_cap(HEADLINE_ATTR[f.key].format(v=f.value)))
+            headline = _cap(HEADLINE_ATTR[f.key].format(v=f.value))
+            if f.owner != "user":
+                headline = f"{_cap(who)}: {_uncap(headline)}"
+            headlines.append(headline)
         elif f.kind == "pref":
             lines.append(_cap(rng.choice(PREF[f.key]).format(who=who, v=f.value)))
             headlines.append(HEADLINE_PREF[f.key].format(v=f.value))
+        elif f.kind == "decoy":
+            lines.append(_decoy_sentence(rng, world, f))
         else:
             headline, line = _event_sentence(rng, world, note, f)
             lines.append(line)
             headlines.append(headline)
-    if f.owner != "user" and f.kind == "attr":
-        headlines = [f"{_cap(who_text(world, f.owner))}: {_uncap(h)}" for h in headlines]
-    filler = rng.sample(pools.FILLER, rng.randint(0, 2))
-    note.headline = "; ".join(headlines)
+    filler = rng.sample(pools.FILLER, rng.randint(1, 3))
+    if rng.random() < 0.6:
+        filler.insert(0, rng.choice(pools.CHATTER))
+    note.headline = "; ".join(headlines) if headlines else "Plans and ideas"
     note.story = " ".join(lines + filler)
 
 

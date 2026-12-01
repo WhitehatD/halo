@@ -21,7 +21,7 @@ SYSTEM_PROMPT = (
     "for counts, amounts and days; separate list items with commas; give the letter for a multiple-choice "
     "question; answer 'unknown' when the notes do not hold the answer."
 )
-CATEGORY_WEIGHTS = {"attr_now": 24, "attr_asof": 10, "aggregate": 20, "temporal": 16, "preference": 10, "abstain": 20}
+CATEGORY_WEIGHTS = {"attr_now": 12, "attr_asof": 22, "aggregate": 24, "temporal": 22, "preference": 8, "abstain": 12}
 
 
 def memory_block(world: World, notes: list[Note]) -> str:
@@ -35,9 +35,13 @@ def memory_block(world: World, notes: list[Note]) -> str:
 def _relevant(world: World, spec: Spec) -> tuple[list[Note], list[Note]]:
     """(evidence notes for spec, near-miss notes: same key, another owner)."""
     evidence, near = [], []
+    hop_kind = spec.args[0] if spec.op == "hop" else None
     for n in world.notes:
+        if hop_kind and any(f.kind == "event" and f.key == hop_kind and f.value == spec.args[1] for f in n.facts):
+            evidence.append(n)
+            continue
         for f in n.facts:
-            if f.key == spec.key and f.owner == spec.owner:
+            if f.key == spec.key and f.owner == spec.owner and f.kind != "decoy":
                 evidence.append(n)
                 break
             if f.key == spec.key:
@@ -50,7 +54,7 @@ def choose_notes(rng: random.Random, world: World, spec: Spec) -> list[Note]:
     evidence, near = _relevant(world, spec)
     dropped = rng.choice(evidence).id if evidence and rng.random() < 0.12 else None
     evidence = [n for n in evidence if n.id != dropped]
-    target = rng.randint(10, 70)
+    target = rng.randint(20, 140)
     chosen = {n.id: n for n in evidence + near}
     rest = [n for n in world.notes if n.id not in chosen and n.id != dropped]
     for n in rng.sample(rest, max(0, min(len(rest), target - len(chosen)))):
