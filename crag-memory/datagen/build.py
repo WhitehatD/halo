@@ -14,7 +14,7 @@ from render_template import date_text, render_world
 from world import Note, World, build_world
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from openai_chat import chat  # noqa: E402
+from openai_chat import chat, no_thinking  # noqa: E402
 
 SYSTEM_PROMPT = (
     "You answer the user's question from a memory: notes saved in earlier sessions with them, each with an id, "
@@ -153,8 +153,7 @@ def main() -> None:
     teacher = None
     if args.teacher:
         teacher = {"model": args.teacher, "base_url": args.teacher_url, "key": os.environ[args.api_key_env],
-                   "extra": {"chat_template_kwargs": {"thinking": False}}
-                   if args.no_thinking and "api.mistral.ai" not in args.teacher_url else None}
+                   "extra": no_thinking(args.teacher_url) if args.no_thinking else None}
     cache_dir = pathlib.Path(args.cache_dir) if args.cache_dir else None
     if cache_dir:
         cache_dir.mkdir(parents=True, exist_ok=True)

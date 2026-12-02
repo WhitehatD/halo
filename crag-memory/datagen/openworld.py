@@ -20,7 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "eval"))
 from build import SYSTEM_PROMPT  # noqa: E402
 from grade import grade  # noqa: E402
-from openai_chat import chat  # noqa: E402
+from openai_chat import chat, no_thinking  # noqa: E402
 
 DOMAINS = (
     "home renovation", "gardening", "a chronic health condition", "fitness training", "learning a language",
@@ -119,8 +119,7 @@ def build_world(seed: int, writer: dict, solver: dict, cache_dir: pathlib.Path |
     reply, usage_w = chat(writer["base_url"], writer["model"],
                           [{"role": "system", "content": WRITER}, {"role": "user", "content": brief}],
                           writer["key"], max_tokens=16000, temperature=0.9, seed=seed,
-                          extra=None if "api.mistral.ai" in writer["base_url"]
-                          else {"chat_template_kwargs": {"thinking": False}})
+                          extra=no_thinking(writer["base_url"]))
     world = _json(reply)
     items, stats = [], {"seed": seed, "domains": domains, "asked": 0, "kept": 0, "disagree": 0, "bad_gold": 0}
     if not world or not isinstance(world.get("notes"), list) or not world.get("questions"):

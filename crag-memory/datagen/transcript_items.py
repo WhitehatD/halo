@@ -22,7 +22,7 @@ from transcripts import build_transcripts
 from world import build_world
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from openai_chat import chat  # noqa: E402
+from openai_chat import chat, no_thinking  # noqa: E402
 
 SYSTEM_PROMPT = (
     "You answer the user's question from a memory: the raw history of earlier sessions with them, each with "
@@ -120,7 +120,7 @@ def main() -> None:
     parser.add_argument("--sft", action="store_true")
     args = parser.parse_args()
     teacher = {"model": args.teacher, "base_url": args.teacher_url, "key": os.environ[args.api_key_env],
-               "extra": None if "api.mistral.ai" in args.teacher_url else {"chat_template_kwargs": {"thinking": False}}}
+               "extra": no_thinking(args.teacher_url)}
     cache_dir = pathlib.Path(args.cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
 
