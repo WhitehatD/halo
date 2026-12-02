@@ -29,7 +29,8 @@ volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
 
 
 @app.function(image=image, gpu="H100", volumes={"/mnt/halo": volume}, timeout=2 * 3600)
-def generate(model: str, rows: list, max_tokens: int, max_len: int) -> list:
+def generate(model: str, rows: list, max_tokens: int, max_len: int, samples: int = 1,
+             temperature: float = 0.0) -> list:
     sys.path.insert(0, "/crag")
     from modal_eval import _wait_ready
     from openai_chat import chat
@@ -39,25 +40,28 @@ def generate(model: str, rows: list, max_tokens: int, max_len: int) -> list:
     try:
         _wait_ready(server, "http://127.0.0.1:8000/v1/models")
 
-        def one(row):
+        def one(job):
+            row, k = job
             try:
-                reply, usage = chat("http://127.0.0.1:8000/v1", "m", row["messages"], "x", max_tokens=max_tokens)
+                reply, usage = chat("http://127.0.0.1:8000/v1", "m", row["messages"], "x", max_tokens=max_tokens,
+                                    temperature=temperature, seed=k)
             except Exception as e:  # noqa: BLE001 - one failed row must not lose the batch
                 reply, usage = "", {"error": str(e)[:300]}
-            return {"id": row["id"], "model": model, "reply": reply, "usage": usage}
+            return {"id": row["id"], "sample": k, "model": model, "reply": reply, "usage": usage}
 
-        with ThreadPoolExecutor(32) as pool:
-            return list(pool.map(one, rows))
+        with ThreadPoolExecutor(64) as pool:
+            return list(pool.map(one, [(r, k) for r in rows for k in range(samples)]))
     finally:
         server.terminate()
 
 
 @app.local_entrypoint()
-def main(prompts: str, out: str, models: str, max_tokens: int = 2048, max_len: int = 65536) -> None:
+def main(prompts: str, out: str, models: str, max_tokens: int = 2048, max_len: int = 65536, samples: int = 1,
+         temperature: float = 0.0) -> None:
     rows = [json.loads(line) for line in open(prompts, encoding="utf-8")]
     names = models.split(",")
     with open(out, "w", encoding="utf-8") as f:
-        for result in generate.starmap([(m, rows, max_tokens, max_len) for m in names]):
+        for result in generate.starmap([(m, rows, max_tokens, max_len, samples, temperature) for m in names]):
             for r in result:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
             print(result[0]["model"] if result else "?", len(result), "replies,",

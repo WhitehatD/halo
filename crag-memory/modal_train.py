@@ -1,18 +1,16 @@
 """Train Ministral 3 3B on memory-QA rows with Halo on Modal (one GPU).
 
   python -m modal volume put halo-runs <local sft-train.jsonl> /data/crag-memory/sft-train.jsonl
-  python -m modal run crag-memory/modal_train.py::smoke     # 10 steps: the pipeline end to end
-  python -m modal run crag-memory/modal_train.py::train     # the full SFT run in the config
+  python -m modal run crag-memory/modal_train.py::smoke --config <name>.yaml   # 10 steps end to end
+  python -m modal run crag-memory/modal_train.py::train --config <name>.yaml   # the full run
 """
 
-import os
 import pathlib
 import subprocess
 
 import modal
 
 HERE = pathlib.Path(__file__).parent
-CONFIG = os.environ.get("CRAG_SFT_CONFIG", "ministral3-3b-memory-sft-v2.yaml")
 GPU = "H200"  # 141 GB: a full fine-tune of the 3B composite with 8k rows fits with room to spare
 
 app = modal.App("crag-memory-ministral3")
@@ -33,10 +31,10 @@ image = (
 volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
 
 
-def _sft(*overrides: str) -> int:
+def _sft(config: str, *overrides: str) -> int:
     for sub in ("hf/datasets", "tmp", "checkpoints", "logs"):
         pathlib.Path("/mnt/halo", sub).mkdir(parents=True, exist_ok=True)
-    cmd = ["python", "scripts/training/sft.py", f"/cfg/{CONFIG}", *overrides]
+    cmd = ["python", "scripts/training/sft.py", f"/cfg/{config}", *overrides]
     print(" ".join(cmd), flush=True)
     rc = subprocess.run(cmd, cwd="/workspace").returncode
     volume.commit()
@@ -44,23 +42,23 @@ def _sft(*overrides: str) -> int:
 
 
 @app.function(image=image, gpu=GPU, volumes={"/mnt/halo": volume}, timeout=3600)
-def smoke_remote() -> int:
-    return _sft("--max_steps=10", "--eval_strategy=no", "--save_strategy=no",
+def smoke_remote(config: str) -> int:
+    return _sft(config, "--max_steps=10", "--eval_strategy=no", "--save_strategy=no",
                 "--output_dir=/mnt/halo/checkpoints/ministral3-3b-memory-smoke")
 
 
 @app.function(image=image, gpu=GPU, volumes={"/mnt/halo": volume}, timeout=8 * 3600)
-def train_remote() -> int:
-    return _sft()
+def train_remote(config: str) -> int:
+    return _sft(config)
 
 
 @app.local_entrypoint()
-def smoke() -> None:
-    if smoke_remote.remote() != 0:
+def smoke(config: str) -> None:
+    if smoke_remote.remote(config) != 0:
         raise SystemExit("smoke run failed")
 
 
 @app.local_entrypoint()
-def train() -> None:
-    if train_remote.remote() != 0:
+def train(config: str) -> None:
+    if train_remote.remote(config) != 0:
         raise SystemExit("training run failed")
