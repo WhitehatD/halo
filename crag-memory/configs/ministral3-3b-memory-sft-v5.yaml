@@ -1,0 +1,50 @@
+# SFT v5: continues the v4 70% merge on temporal-heavy teacher traces (Nebius) plus step-by-step template rows,
+# which restore the exact date arithmetic v4 lost, and self-distilled general chat; 16k context.
+# Starts from examples/sft/ministral3/ministral3-8b-ultrachat-full.yaml. Rows hold a system prompt, a memory
+# block of 20-140 notes and a question, then a reasoning trace that cites note ids and the final "Answer:" line.
+# Only the assistant turn is trained. The vision tower loads with the composite and stays untouched.
+
+# --- Model ---
+model_name_or_path: /mnt/halo/checkpoints/ministral3-3b-memory-sft-v4/checkpoint-80-wise70
+use_liger_kernel: false               # Liger has no applier for this class
+
+# --- Dataset (paths on the Modal volume) ---
+dataset:
+- /mnt/halo/data/crag-memory/sft-train-v5.jsonl
+conversation_field: messages
+test_size: 0.02
+assistant_message_template: "[/INST]"  # precedes the assistant content; the span ends at </s>
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 32
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 5.0e-06
+lr_scheduler_type: cosine
+warmup_steps: 20
+seed: 42
+
+# --- Sequence ---
+max_length: 16384
+packing: false                        # off until packed documents are shown to stay apart on ministral3
+
+# --- Output ---
+output_dir: /mnt/halo/checkpoints/ministral3-3b-memory-sft-v5
+save_strategy: steps
+save_steps: 100
+save_total_limit: 3
+save_only_model: true
+eval_strategy: steps
+eval_steps: 100
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- PEFT ---
+use_peft: false

@@ -38,6 +38,15 @@ DOMAINS = (
     "an electric car", "a family reunion", "friends' birthdays", "a long-distance relationship", "skincare routine",
     "sleep tracking", "meditation", "a book they are writing", "a YouTube channel", "language exchange partners",
 )
+CODING_DOMAINS = (
+    "a web app's deployment pipeline", "a database migration", "an API redesign", "a production incident",
+    "a flaky test hunt", "a dependency upgrade", "choosing a queue or cache", "an auth and permissions change",
+    "a pricing page and billing integration", "a mobile app release", "a data pipeline and its schedules",
+    "a monorepo build speedup", "a client project with changing requirements", "an open-source library's issues",
+    "an on-call rotation", "a cloud cost cut", "a search feature", "an ML model rollout", "a CLI tool",
+    "a security audit's findings", "a design system", "a self-hosted server", "a hackathon entry",
+    "a contract and invoices with a client", "a team's sprint decisions", "a performance regression",
+)
 QUESTION_KINDS = (
     "count of things across several sessions (some mentioned only in passing, one mentioned twice)",
     "total of amounts, durations or quantities spread over several notes",
@@ -47,6 +56,16 @@ QUESTION_KINDS = (
     "which of several things happened first or last",
     "a recommendation that must respect a stated preference or restriction",
     "a question the memory cannot answer (never mentioned, or only about another person, or a plan that was cancelled)",
+)
+TEMPORAL_KINDS = (
+    "how many days between two dated events, where one date is given only relative to its note ('last Tuesday', 'three days ago')",
+    "how many weeks or months ago something happened, counted from today",
+    "which of two or three events happened first, where their dates are stated in different ways",
+    "the order of four or more events, from earliest to latest",
+    "what the user was doing, or where they were, on a given date or during a given week",
+    "how long something lasted, from a start note to an end note",
+    "how many times something happened within a named month or between two dates",
+    "the age or duration of something as of today (since they adopted, started, moved, joined)",
 )
 WRITER = (
     "You invent realistic memory for a personal AI assistant: the notes it saved about one user across many "
@@ -106,12 +125,13 @@ def _gold(q: dict) -> dict | None:
     return None
 
 
-def build_world(seed: int, writer: dict, solver: dict, cache_dir: pathlib.Path | None) -> list[dict]:
+def build_world(seed: int, writer: dict, solver: dict, cache_dir: pathlib.Path | None,
+                kinds: tuple = QUESTION_KINDS, domains_pool: tuple = DOMAINS) -> list[dict]:
     cache = cache_dir / f"ow-{seed}.json" if cache_dir else None
     if cache and cache.exists():
         return json.loads(cache.read_text(encoding="utf-8"))["items"]
     rng = random.Random(f"openworld:{seed}")
-    domains = rng.sample(DOMAINS, rng.randint(3, 6))
+    domains = rng.sample(domains_pool, rng.randint(3, 6))
     start = f"20{rng.randint(23, 27)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}"
     brief = (f"Life domains: {', '.join(domains)}.\nThe conversations start on {start} and span "
              f"{rng.randint(2, 14)} months; {rng.randint(25, 60)} notes.\nQuestion kinds, one question each:\n"
@@ -170,15 +190,17 @@ def main() -> None:
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--worlds", type=int, required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--writer", default="deepseek-ai/DeepSeek-V4-Pro-0813")
-    parser.add_argument("--solver", default="zai-org/GLM-5.3")
-    parser.add_argument("--base_url", default="https://api.tokenfactory.nebius.com/v1")
+    parser.add_argument("--writer", default="deepseek/deepseek-v4.1-flash-1017")
+    parser.add_argument("--solver", default="deepseek/deepseek-v4.1-flash-1017")
+    parser.add_argument("--base_url", default="https://openrouter.ai/api/v1")
     parser.add_argument("--writer_url", default=None, help="writer endpoint when it differs from --base_url")
     parser.add_argument("--writer_key_env", default=None)
-    parser.add_argument("--api_key_env", default="NEBIUS_API_KEY")
+    parser.add_argument("--api_key_env", default="OPENROUTER_API_KEY")
     parser.add_argument("--cache_dir", default=None)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--sft", action="store_true", help="append the target as the assistant turn")
+    parser.add_argument("--temporal", action="store_true", help="ask only date and time questions")
+    parser.add_argument("--coding", action="store_true", help="software-project memories instead of life domains")
     args = parser.parse_args()
     key = os.environ[args.api_key_env]
     writer = {"model": args.writer, "base_url": args.writer_url or args.base_url,
@@ -190,7 +212,8 @@ def main() -> None:
 
     def safe(seed):
         try:
-            return build_world(seed, writer, solver, cache_dir)
+            return build_world(seed, writer, solver, cache_dir, TEMPORAL_KINDS if args.temporal else QUESTION_KINDS,
+                               CODING_DOMAINS if args.coding else DOMAINS)
         except Exception as e:  # noqa: BLE001 - one failed world must not stop the batch
             print(f"world {seed}: {e}", file=sys.stderr)
             return []
