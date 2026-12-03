@@ -1,0 +1,61 @@
+# Offline GRPO v7: refines the v5 80% merge on its own sampled answers to memory questions it never trained on.
+# Each row is one group: a prompt (system rules, memory block, question), 8 replies sampled from the v5 merge at
+# temperature 0.8, and their rewards from crag-memory/eval/grade.py against the computed gold (1 correct, 0 wrong,
+# -0.5 without an Answer line). Only groups the model solved sometimes are kept, so every group carries signal.
+# Starts from examples/grpo/offline/ministral3/offline-grpo-ministral3-8b-gsm8k.yaml.
+
+# --- Model ---
+model_name_or_path: /mnt/halo/checkpoints/ministral3-3b-memory-sft-v5/checkpoint-79-wise80
+use_liger_kernel: false               # Liger has no applier for this class
+
+# --- Dataset (path on the Modal volume) ---
+dataset:
+- /mnt/halo/data/crag-memory/grpo-train-v7.jsonl
+test_size: 0.02
+
+# --- Offline GRPO ---
+advantage_method: z_norm              # binary rewards: z-scores keep a 1-of-8 success worth more than a 7-of-8 one
+loss_type: grpo                       # each reply counts alike whatever its length
+kl_beta: 0.02                         # anchor to the v5 merge: holds the general reading the merge restored
+initial_min_log_prob: -0.5            # schedules to -3.0
+use_chunked_grpo_logprobs: true       # Ministral 3 always takes the chunked scorer
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 64       # 8 groups of 8 per optimizer step
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 2.0e-06
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 5
+seed: 42
+
+# --- Sequence lengths ---
+max_prompt_length: 12288              # prompts are filtered to fit: a left-cut prompt would lose its rules
+max_completion_length: 1536           # the sampling cap, so no reply is cut here
+
+# --- Output ---
+output_dir: /mnt/halo/checkpoints/ministral3-3b-memory-grpo-v7
+save_strategy: steps
+save_steps: 25
+save_total_limit: 4
+save_only_model: true
+eval_strategy: steps
+eval_steps: 50
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 2
+remove_unused_columns: false
+dataloader_drop_last: true
+
+# --- PEFT ---
+use_peft: false

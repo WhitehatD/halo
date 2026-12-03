@@ -57,11 +57,13 @@ def generate(model: str, rows: list, max_tokens: int, max_len: int, samples: int
 
 @app.local_entrypoint()
 def main(prompts: str, out: str, models: str, max_tokens: int = 2048, max_len: int = 65536, samples: int = 1,
-         temperature: float = 0.0) -> None:
+         temperature: float = 0.0, shards: int = 1) -> None:
+    """--shards N splits the prompts of each model over N containers."""
     rows = [json.loads(line) for line in open(prompts, encoding="utf-8")]
     names = models.split(",")
+    jobs = [(m, rows[i::shards], max_tokens, max_len, samples, temperature) for m in names for i in range(shards)]
     with open(out, "w", encoding="utf-8") as f:
-        for result in generate.starmap([(m, rows, max_tokens, max_len, samples, temperature) for m in names]):
+        for result in generate.starmap(jobs):
             for r in result:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
             print(result[0]["model"] if result else "?", len(result), "replies,",

@@ -1,8 +1,10 @@
 """Interpolate a fine-tuned checkpoint with its base model (WiSE-FT) on Modal, CPU only.
 
-merged = base + alpha * (tuned - base), written beside the checkpoint as a servable model directory.
+merged = base + alpha * (tuned - base), written beside the checkpoint as a servable model directory. The base is
+the Hub model unless --base names another checkpoint, which makes it a soup of two fine-tunes.
 
   python -m modal run crag-memory/modal_merge.py --tuned /mnt/halo/checkpoints/<run>/checkpoint-N --alphas 0.3,0.5,0.7
+  python -m modal run crag-memory/modal_merge.py --tuned <ckpt-B> --base <ckpt-A> --alphas 0.5 --label soup
 """
 
 import json
@@ -31,11 +33,12 @@ def _tensors(paths) -> dict:
 
 
 @app.function(image=image, cpu=8, memory=65536, volumes={"/mnt/halo": volume}, timeout=3600)
-def merge(tuned: str, alphas: str) -> dict:
+def merge(tuned: str, alphas: str, base_path: str = "", label: str = "wise") -> dict:
     from huggingface_hub import snapshot_download  # noqa: PLC0415
     from safetensors.torch import save_file  # noqa: PLC0415
 
-    base_dir = pathlib.Path(snapshot_download(BASE, allow_patterns=["model*.safetensors", "*.json"]))
+    base_dir = pathlib.Path(base_path) if base_path else pathlib.Path(
+        snapshot_download(BASE, allow_patterns=["model*.safetensors", "*.json"]))
     base = _tensors(sorted(base_dir.glob("model*.safetensors")))
     tuned_dir = pathlib.Path(tuned)
     ft = _tensors(sorted(tuned_dir.glob("model*.safetensors")))
@@ -54,7 +57,7 @@ def merge(tuned: str, alphas: str) -> dict:
     changed = sum(1 for k in ft if not (ft[k] == base_by[norm(k)]).all())
     report["changed_tensors"] = changed
     for a in (float(x) for x in alphas.split(",")):
-        out = tuned_dir.parent / f"{tuned_dir.name}-wise{int(round(a * 100))}"
+        out = tuned_dir.parent / f"{tuned_dir.name}-{label}{int(round(a * 100))}"
         out.mkdir(parents=True, exist_ok=True)
         for f in tuned_dir.iterdir():
             if f.suffix in (".json", ".jinja") and f.name not in ("trainer_state.json",):
@@ -68,5 +71,5 @@ def merge(tuned: str, alphas: str) -> dict:
 
 
 @app.local_entrypoint()
-def main(tuned: str, alphas: str = "0.3,0.5,0.7") -> None:
-    print(json.dumps(merge.remote(tuned, alphas), indent=2))
+def main(tuned: str, alphas: str = "0.3,0.5,0.7", base: str = "", label: str = "wise") -> None:
+    print(json.dumps(merge.remote(tuned, alphas, base, label), indent=2))
