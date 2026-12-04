@@ -67,6 +67,46 @@ TEMPORAL_KINDS = (
     "how many times something happened within a named month or between two dates",
     "the age or duration of something as of today (since they adopted, started, moved, joined)",
 )
+# Question kinds weighted the way a coding agent's user asks its memory: mostly where work stands, current values
+# and past decisions, then dates, earlier values and the rest. Free-form kinds are asked as multiple choice so
+# their gold stays checkable.
+SHAPED_KINDS = (
+    "where the work on one project stands now (the last step done or the next step planned), asked as multiple "
+    "choice A) to D) where the wrong options are steps that were done earlier, replaced, or belong to another project",
+    "where the work on a second project stands now, as multiple choice A) to D) with the same kind of wrong options",
+    "the current value of a setting, version, port, path, price or count that was changed two or more times",
+    "the current value of a second thing that changed, where the latest change sits in a note mainly about something else",
+    "what was decided between options, and the reason, as multiple choice A) to D) whose wrong options were "
+    "considered, tried and dropped, or decided earlier and reversed",
+    "the value something had before a named change or on a named date",
+    "when something happened or how long ago, counted in days from today",
+    "a question the memory cannot answer (never recorded, recorded only for another project, or planned and dropped)",
+)
+SHAPED_NOTES = (
+    "Shape the notes like a coding agent's working memory (each story is expanded to full length afterwards, so "
+    "keep stories to 1 to 3 sentences here), dense with specifics: versions, ports, file paths, "
+    "counts, sizes, amounts, timings, error codes, often 10 or more numbers in one note. Each note has a type "
+    "tag at the start of its story, one of [gotcha] [decision] [architecture] [bug-fix] [reference] [pattern]. "
+    "Work comes in bursts: several notes in one day, a value revised within the hour, then quiet days. About one "
+    "subject in six changes over time, and a few change many times; a later note on a subject often says what "
+    "it replaces ('replaces #12', 'builds on #7'). Notes give dates as YYYY-MM-DD HH:MM. Relative words are "
+    "mostly 'today', 'tonight' and 'tomorrow'. Mix two to four projects, plus a few notes on the user's tools "
+    "and preferences.\n"
+    "A multiple-choice question carries its four options inside the question text itself, as "
+    "'... A) ... B) ... C) ... D) ...', and its answer is the letter alone."
+)
+EXPANDER = (
+    "You rewrite short memory notes into the long notes a coding agent saves for itself. For each note you get, "
+    "write a story of 500 to 1,200 characters (a few up to 2,000) in 1 to 3 paragraphs that keeps every fact of "
+    "the short note exactly: every number, date, name, value, and anything cancelled, replaced or not done stays "
+    "so. Add only working detail around it: commands run, files and paths touched, error text, timings, sizes, "
+    "what was tried first, why. Added numbers describe the work itself (line counts, durations, test counts, "
+    "sizes) and never give a new value, count, date or price for anything the short note or the other notes "
+    "talk about. Start each story with its type tag, one of [gotcha] [decision] [architecture] [bug-fix] "
+    "[reference] [pattern].\n"
+    'Reply with JSON only: {"notes": [{"id": 1, "story": "..."}]}'
+)
+EXPAND_BATCH = 6
 WRITER = (
     "You invent realistic memory for a personal AI assistant: the notes it saved about one user across many "
     "conversations, then questions the user might later ask and their correct answers.\n"
@@ -125,20 +165,41 @@ def _gold(q: dict) -> dict | None:
     return None
 
 
+def _expand(notes: list[dict], writer: dict, seed: int) -> None:
+    """Rewrite each note's story at the length of a coding agent's notes, in place; a batch that fails stays short."""
+    context = "\n".join(f"#{n['id']} {n['date']} {n.get('subject', '')}: {n['headline']}" for n in notes)
+    for i in range(0, len(notes), EXPAND_BATCH):
+        batch = notes[i:i + EXPAND_BATCH]
+        todo = "\n\n".join(f"#{n['id']} | {n['date']} | {n.get('subject', '')}\n{n['headline']}\n{n['story']}"
+                            for n in batch)
+        reply, _ = chat(writer["base_url"], writer["model"],
+                        [{"role": "system", "content": EXPANDER},
+                         {"role": "user", "content": f"All notes, for context:\n{context}\n\nRewrite these:\n\n{todo}"}],
+                        writer["key"], max_tokens=8000, temperature=0.7, seed=seed + i,
+                        extra=no_thinking(writer["base_url"]))
+        got = {str(x.get("id")): x.get("story") for x in ((_json(reply) or {}).get("notes") or []) if isinstance(x, dict)}
+        for n in batch:
+            story = got.get(str(n["id"]))
+            if isinstance(story, str) and len(story) > len(str(n["story"])):
+                n["story"] = story
+
+
 def build_world(seed: int, writer: dict, solver: dict, cache_dir: pathlib.Path | None,
-                kinds: tuple = QUESTION_KINDS, domains_pool: tuple = DOMAINS) -> list[dict]:
+                kinds: tuple = QUESTION_KINDS, domains_pool: tuple = DOMAINS, shaped: bool = False) -> list[dict]:
     cache = cache_dir / f"ow-{seed}.json" if cache_dir else None
     if cache and cache.exists():
         return json.loads(cache.read_text(encoding="utf-8"))["items"]
     rng = random.Random(f"openworld:{seed}")
     domains = rng.sample(domains_pool, rng.randint(3, 6))
     start = f"20{rng.randint(23, 27)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}"
+    span = f"{rng.randint(2, 8)} weeks" if shaped else f"{rng.randint(2, 14)} months"
     brief = (f"Life domains: {', '.join(domains)}.\nThe conversations start on {start} and span "
-             f"{rng.randint(2, 14)} months; {rng.randint(25, 60)} notes.\nQuestion kinds, one question each:\n"
-             + "\n".join(f"- {k}" for k in QUESTION_KINDS))
+             f"{span}; {rng.randint(18, 28) if shaped else rng.randint(25, 60)} notes.\n"
+             + (SHAPED_NOTES + "\n" if shaped else "")
+             + "Question kinds, one question each:\n" + "\n".join(f"- {k}" for k in kinds))
     reply, usage_w = chat(writer["base_url"], writer["model"],
                           [{"role": "system", "content": WRITER}, {"role": "user", "content": brief}],
-                          writer["key"], max_tokens=16000, temperature=0.9, seed=seed,
+                          writer["key"], max_tokens=32000 if shaped else 16000, temperature=0.9, seed=seed,
                           extra=no_thinking(writer["base_url"]))
     world = _json(reply)
     items, stats = [], {"seed": seed, "domains": domains, "asked": 0, "kept": 0, "disagree": 0, "bad_gold": 0}
@@ -146,6 +207,11 @@ def build_world(seed: int, writer: dict, solver: dict, cache_dir: pathlib.Path |
         stats["error"] = "writer reply unparsable"
     else:
         notes = [n for n in world["notes"] if isinstance(n, dict) and {"id", "date", "headline", "story"} <= n.keys()]
+        if shaped:
+            _expand(notes, writer, seed)
+            if sorted(len(str(n["story"])) for n in notes)[len(notes) // 2] < 350:
+                world["questions"] = []  # the shape is the point of this mode: a world of one-liners is dropped
+                stats["error"] = "notes too short for --shaped"
         for n in notes:
             n.setdefault("subject", "note")
         for qi, q in enumerate(world["questions"]):
@@ -201,6 +267,8 @@ def main() -> None:
     parser.add_argument("--sft", action="store_true", help="append the target as the assistant turn")
     parser.add_argument("--temporal", action="store_true", help="ask only date and time questions")
     parser.add_argument("--coding", action="store_true", help="software-project memories instead of life domains")
+    parser.add_argument("--shaped", action="store_true",
+                        help="coding-agent memory: long number-dense typed notes, bursty updates, status questions")
     args = parser.parse_args()
     key = os.environ[args.api_key_env]
     writer = {"model": args.writer, "base_url": args.writer_url or args.base_url,
@@ -212,8 +280,9 @@ def main() -> None:
 
     def safe(seed):
         try:
-            return build_world(seed, writer, solver, cache_dir, TEMPORAL_KINDS if args.temporal else QUESTION_KINDS,
-                               CODING_DOMAINS if args.coding else DOMAINS)
+            kinds = SHAPED_KINDS if args.shaped else TEMPORAL_KINDS if args.temporal else QUESTION_KINDS
+            return build_world(seed, writer, solver, cache_dir, kinds,
+                               CODING_DOMAINS if args.coding or args.shaped else DOMAINS, args.shaped)
         except Exception as e:  # noqa: BLE001 - one failed world must not stop the batch
             print(f"world {seed}: {e}", file=sys.stderr)
             return []
