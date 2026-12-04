@@ -12,7 +12,7 @@ def no_thinking(base_url: str) -> dict | None:
     """Request fields that turn a reasoning model's thinking off, in the dialect of the provider at base_url."""
     if "api.mistral.ai" in base_url:
         return None  # Mistral's medium and small models do not think; its API refuses unknown fields
-    if "openrouter.ai" in base_url:
+    if "openrouter.ai" in base_url or "router.huggingface.co" in base_url:
         return {"reasoning": {"enabled": False}}
     return {"chat_template_kwargs": {"thinking": False}}
 
