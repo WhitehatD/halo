@@ -5,7 +5,7 @@ import time
 import urllib.error
 import urllib.request
 
-from datetool import CLOSE, run
+from datetool import CLOSE, run, with_rule
 
 
 def no_thinking(base_url: str) -> dict | None:
@@ -49,6 +49,8 @@ def chat_with_dates(base_url: str, model: str, messages: list[dict], api_key: st
                     max_tokens: int = 1024, temperature: float = 0.0) -> tuple[str, dict]:
     """(reply, usage) where every date call the model writes is run by the date tool before it continues.
 
+    The system prompt gains datetool.RULE, so the model is told the tool exists exactly as in training.
+
     Each step continues the assistant turn so far (vLLM's continue_final_message) and stops at the closing tag.
     """
     usage = {"prompt_tokens": 0, "completion_tokens": 0}
@@ -64,6 +66,6 @@ def chat_with_dates(base_url: str, model: str, messages: list[dict], api_key: st
             usage[k] += u.get(k, 0)
         return text
 
-    reply, calls = run(complete, messages)
+    reply, calls = run(complete, with_rule(messages))
     usage["date_calls"] = calls
     return reply, usage

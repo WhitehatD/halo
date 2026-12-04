@@ -15,7 +15,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from datetool import CLOSE, OPEN, RULE, evaluate  # noqa: E402
+from datetool import CLOSE, OPEN, evaluate, with_rule  # noqa: E402
 
 _D = r"(\d{1,2} [A-Z][a-z]+ \d{4})"
 _SPAN = re.compile(rf"Counting from {_D} to {_D}:\n(?:[^\n]*\n)*?That is (\d+) days\.")
@@ -55,8 +55,7 @@ def retool_row(row: dict) -> dict:
     if OPEN not in new:
         return row
     out = dict(row)
-    out["messages"] = [{**msgs[0], "content": msgs[0]["content"] + "\n" + RULE}, *msgs[1:-1],
-                       {**msgs[-1], "content": new}]
+    out["messages"] = [*with_rule(msgs[:-1]), {**msgs[-1], "content": new}]
     return out
 
 

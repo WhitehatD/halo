@@ -82,6 +82,15 @@ def evaluate(expr: str) -> str:
     return "error: write 'DATE - DATE', 'DATE +/- N days|weeks|months' or 'DATE', with dates as YYYY-MM-DD"
 
 
+def with_rule(messages: list[dict]) -> list[dict]:
+    """The messages with RULE on the system prompt (added once; a system prompt is created when there is none)."""
+    if messages and messages[0]["role"] == "system":
+        if RULE in messages[0]["content"]:
+            return messages
+        return [{**messages[0], "content": messages[0]["content"] + "\n" + RULE}, *messages[1:]]
+    return [{"role": "system", "content": RULE}, *messages]
+
+
 def fill(text: str) -> str:
     """Every call in a written trace with its true result, replacing the rest of the call's line."""
     return _CALL.sub(lambda m: f"{OPEN}{m.group(1)}{CLOSE} = {evaluate(m.group(1))}", text)
