@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from grade import final_answer, grade  # noqa: E402
-from openai_chat import chat  # noqa: E402
+from openai_chat import chat, chat_with_dates  # noqa: E402
 
 
 def main() -> None:
@@ -28,6 +28,7 @@ def main() -> None:
     parser.add_argument("--max_tokens", type=int, default=1024)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--date_tool", action="store_true", help="run the model's <date> calls (vLLM only)")
     parser.add_argument("--out", required=True, help="JSONL of replies and grades")
     args = parser.parse_args()
 
@@ -35,8 +36,9 @@ def main() -> None:
     key = os.environ.get(args.api_key_env, "none")
 
     def run(item: dict) -> dict:
-        reply, usage = chat(args.base_url, args.model, item["messages"], key, seed=args.seed,
-                            max_tokens=args.max_tokens, temperature=args.temperature)
+        ask = chat_with_dates if args.date_tool else chat
+        reply, usage = ask(args.base_url, args.model, item["messages"], key, seed=args.seed,
+                           max_tokens=args.max_tokens, temperature=args.temperature)
         return {"id": item["id"], "qtype": item["qtype"], "gold": item["gold"], "answer": final_answer(reply),
                 "correct": grade(reply, item["gold"]), "usage": usage, "reply": reply}
 

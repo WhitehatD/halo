@@ -5,6 +5,8 @@ import time
 import urllib.error
 import urllib.request
 
+from datetool import CLOSE, run
+
 
 def no_thinking(base_url: str) -> dict | None:
     """Request fields that turn a reasoning model's thinking off, in the dialect of the provider at base_url."""
@@ -41,3 +43,27 @@ def chat(base_url: str, model: str, messages: list[dict], api_key: str, *, seed:
                 raise
             time.sleep(min(60, 2 ** attempt))
     raise AssertionError("unreachable")
+
+
+def chat_with_dates(base_url: str, model: str, messages: list[dict], api_key: str, *, seed: int = 0,
+                    max_tokens: int = 1024, temperature: float = 0.0) -> tuple[str, dict]:
+    """(reply, usage) where every date call the model writes is run by the date tool before it continues.
+
+    Each step continues the assistant turn so far (vLLM's continue_final_message) and stops at the closing tag.
+    """
+    usage = {"prompt_tokens": 0, "completion_tokens": 0}
+
+    def complete(msgs: list[dict], prefix: str) -> str:
+        extra = {"stop": [CLOSE]}
+        if prefix:
+            msgs = msgs + [{"role": "assistant", "content": prefix}]
+            extra |= {"continue_final_message": True, "add_generation_prompt": False}
+        text, u = chat(base_url, model, msgs, api_key, seed=seed, temperature=temperature,
+                       max_tokens=max(64, max_tokens - usage["completion_tokens"]), extra=extra)
+        for k in usage:
+            usage[k] += u.get(k, 0)
+        return text
+
+    reply, calls = run(complete, messages)
+    usage["date_calls"] = calls
+    return reply, usage
