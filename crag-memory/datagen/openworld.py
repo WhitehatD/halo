@@ -141,7 +141,7 @@ def memory_block(world: dict, notes: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
-def _json(reply: str) -> dict | None:
+def parse_json(reply: str) -> dict | None:
     m = re.search(r"\{.*\}", reply, flags=re.DOTALL)
     try:
         return json.loads(m.group(0)) if m else None
@@ -165,7 +165,7 @@ def _gold(q: dict) -> dict | None:
     return None
 
 
-def _expand(notes: list[dict], writer: dict, seed: int) -> None:
+def expand_notes(notes: list[dict], writer: dict, seed: int) -> None:
     """Rewrite each note's story at the length of a coding agent's notes, in place; a batch that fails stays short."""
     context = "\n".join(f"#{n['id']} {n['date']} {n.get('subject', '')}: {n['headline']}" for n in notes)
     for i in range(0, len(notes), EXPAND_BATCH):
@@ -177,7 +177,7 @@ def _expand(notes: list[dict], writer: dict, seed: int) -> None:
                          {"role": "user", "content": f"All notes, for context:\n{context}\n\nRewrite these:\n\n{todo}"}],
                         writer["key"], max_tokens=8000, temperature=0.7, seed=seed + i,
                         extra=no_thinking(writer["base_url"]))
-        got = {str(x.get("id")): x.get("story") for x in ((_json(reply) or {}).get("notes") or []) if isinstance(x, dict)}
+        got = {str(x.get("id")): x.get("story") for x in ((parse_json(reply) or {}).get("notes") or []) if isinstance(x, dict)}
         for n in batch:
             story = got.get(str(n["id"]))
             if isinstance(story, str) and len(story) > len(str(n["story"])):
@@ -201,14 +201,14 @@ def build_world(seed: int, writer: dict, solver: dict, cache_dir: pathlib.Path |
                           [{"role": "system", "content": WRITER}, {"role": "user", "content": brief}],
                           writer["key"], max_tokens=32000 if shaped else 16000, temperature=0.9, seed=seed,
                           extra=no_thinking(writer["base_url"]))
-    world = _json(reply)
+    world = parse_json(reply)
     items, stats = [], {"seed": seed, "domains": domains, "asked": 0, "kept": 0, "disagree": 0, "bad_gold": 0}
     if not world or not isinstance(world.get("notes"), list) or not world.get("questions"):
         stats["error"] = "writer reply unparsable"
     else:
         notes = [n for n in world["notes"] if isinstance(n, dict) and {"id", "date", "headline", "story"} <= n.keys()]
         if shaped:
-            _expand(notes, writer, seed)
+            expand_notes(notes, writer, seed)
             if sorted(len(str(n["story"])) for n in notes)[len(notes) // 2] < 350:
                 world["questions"] = []  # the shape is the point of this mode: a world of one-liners is dropped
                 stats["error"] = "notes too short for --shaped"
