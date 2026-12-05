@@ -4,6 +4,7 @@
   python -m modal run crag-memory/modal_train.py::smoke --config <name>.yaml   # 10 steps end to end
   python -m modal run crag-memory/modal_train.py::train --config <name>.yaml   # the full run
   python -m modal run crag-memory/modal_train.py::train --config <grpo>.yaml --method grpo-offline
+  python -m modal run crag-memory/modal_train.py::train --config <smpo>.yaml --method smpo
 """
 
 import pathlib
@@ -32,7 +33,8 @@ image = (
 volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
 
 
-SCRIPTS = {"sft": "scripts/training/sft.py", "grpo-offline": "scripts/training/grpo/offline.py"}
+SCRIPTS = {"sft": "scripts/training/sft.py", "grpo-offline": "scripts/training/grpo/offline.py",
+           "smpo": "scripts/training/preference/smpo.py"}
 
 
 def _run(method: str, config: str, *overrides: str) -> int:

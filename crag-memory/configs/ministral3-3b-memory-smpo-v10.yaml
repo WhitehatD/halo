@@ -1,0 +1,54 @@
+# SMPO v10: self-play preference pairs on top of SFT v9-wise60. Each pair is the model's own right and wrong reply
+# to one prompt with a computed gold answer (datagen/self_pairs.py), graded by code, no LLM judge. SMPO needs no
+# reference model; its SFT anchor keeps training the chosen reply so the margin cannot collapse log-probs.
+# Starts from examples/preference/ministral3/smpo-ministral3-8b-tulu3-prefmix.yaml.
+
+# --- Model ---
+model_name_or_path: /mnt/halo/checkpoints/ministral3-3b-memory-sft-v9/checkpoint-382-wise60
+use_liger_kernel: false               # Liger has no applier for this class
+
+# --- Dataset (path on the Modal volume) ---
+dataset:
+- /mnt/halo/data/crag-memory/smpo-pairs-v10.jsonl
+test_size: 0.03
+
+# --- SMPO ---
+beta: 1.0
+target_margin: 0.4
+initial_margin: 0.2
+chosen_sft_ratio: 0.8
+loss_type: smooth_lower_bound
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 2.0e-06
+lr_scheduler_type: cosine
+warmup_steps: 10
+seed: 42
+
+# --- Sequence ---
+max_length: 16384
+max_prompt_length: 14336              # memory prompts run 5k-13k tokens; replies stay under 2k
+
+# --- Output ---
+output_dir: /mnt/halo/checkpoints/ministral3-3b-memory-smpo-v10
+save_strategy: steps
+save_steps: 50
+save_total_limit: 4
+save_only_model: true
+eval_strategy: steps
+eval_steps: 50
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- PEFT ---
+use_peft: false
