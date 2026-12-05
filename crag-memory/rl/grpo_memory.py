@@ -3,13 +3,17 @@
 Rollouts run the date tool inside generation, as crag runs it: the policy writes `<date>EXPR</date>`, the server
 stops there, the tool's ` = RESULT` line is appended as tokens the policy did not sample (masked out of the loss
 and the importance ratio through TRL's `env_mask`), and generation continues. The reward grades the final
-'Answer:' line against the item's computed gold (eval/grade.py): 1 right, 0 wrong, -0.2 with no 'Answer:' line.
+'Answer:' line against the item's computed gold (eval/grade.py): 1 right, 0 wrong, -0.5 for a reply with no
+'Answer:' line (a reply cut at the budget included, which the config scores rather than masks) or one that repeats a
+date call it already has the result of. A looping reply is thus ranked below a wrong one.
 
   torchrun --nproc_per_node=1 crag-memory/rl/grpo_memory.py <config.yaml> --vllm_server_host=<host>
 """
 
+import collections
 import json
 import math
+import re
 import os
 import pathlib
 import sys
@@ -28,7 +32,8 @@ from halo.entrypoints.script import with_distributed_teardown  # noqa: E402
 from datetool import CLOSE, MAX_CALLS, OPEN, evaluate  # noqa: E402
 from grade import final_answer, grade  # noqa: E402
 
-NO_ANSWER_REWARD = -0.2
+NO_ANSWER_REWARD = -0.5
+REPEATS_ALLOWED = 1  # the same expression may be called twice (a re-check), not more
 
 
 def _complete(client, ids: list[int], max_tokens: int, temperature: float) -> tuple[list[int], list[float]]:
@@ -101,12 +106,19 @@ def date_tool_rollout(prompts: list, trainer) -> dict:
             "env_mask": [m[2] for m in mine], "date_calls": [m[3] for m in mine]}
 
 
+def _loops(text: str) -> bool:
+    """True when a date expression is called more than REPEATS_ALLOWED + 1 times in one reply."""
+    calls = collections.Counter(" ".join(e.split()) for e in re.findall(re.escape(OPEN) + r"(.*?)" + re.escape(CLOSE), text))
+    return any(n > REPEATS_ALLOWED + 1 for n in calls.values())
+
+
 def memory_reward(completions: list, answer: list, **kwargs) -> list[float]:
-    """1 when the final 'Answer:' line matches the computed gold, 0 when it does not, -0.2 when there is none."""
+    """1 when the final 'Answer:' line matches the computed gold, 0 when it does not, -0.5 for a reply with no
+    'Answer:' line or one that loops on a date call."""
     rewards = []
     for completion, gold in zip(completions, answer, strict=True):
         text = completion if isinstance(completion, str) else completion[-1]["content"]
-        if final_answer(text) is None:
+        if final_answer(text) is None or _loops(text):
             rewards.append(NO_ANSWER_REWARD)
         else:
             rewards.append(1.0 if grade(text, json.loads(gold)) else 0.0)
