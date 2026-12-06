@@ -1,6 +1,6 @@
 """RL prompts for online GRPO: the items a policy solves only sometimes, as {prompt, answer} rows.
 
-An item the policy's samples always or never solve gives every completion of its group the same reward, so it
+An item whose samples all score alike (always or never solved) gives every completion of its group the same reward, so it
 carries no gradient; keeping the mixed ones spends every rollout where the policy can still learn. The answer is the
 item's computed gold, JSON-encoded, which the reward grades against (crag-memory/rl/grpo_memory.py).
 
@@ -16,8 +16,16 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "eval"))
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "rl"))
 from datetool import with_rule  # noqa: E402
+from golong import score as golong_score  # noqa: E402
 from grade import grade  # noqa: E402
+
+
+def _score(reply: str, gold: dict) -> float:
+    if "golong" in gold:
+        return golong_score(gold["golong"], reply) or 0.0
+    return float(grade(reply, gold))
 
 
 def _rows(path: str) -> list[dict]:
@@ -37,8 +45,8 @@ def main() -> None:
     gold = {r["id"]: r["gold"] for p in args.gold for r in _rows(p)}
     solved = collections.defaultdict(list)
     for s in (s for p in args.samples for s in _rows(p)):
-        solved[s["id"]].append(grade(s["reply"], gold[s["id"]]))
-    keep = [pid for pid, hits in solved.items() if 0 < sum(hits) < len(hits)]
+        solved[s["id"]].append(_score(s["reply"], gold[s["id"]]))
+    keep = [pid for pid, hits in solved.items() if min(hits) < max(hits)]
     random.Random(args.seed).shuffle(keep)
     with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
         for pid in keep:

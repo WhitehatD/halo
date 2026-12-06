@@ -53,6 +53,8 @@ def main() -> None:
     parser.add_argument("--date_tool", action="store_true")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--workers", type=int, default=24)
+    parser.add_argument("--thinking", action="store_true",
+                        help="leave the teacher's thinking on; only its visible reply becomes the trace")
     args = parser.parse_args()
     prompts = [json.loads(line) for line in open(args.prompts, encoding="utf-8")][: args.limit]
     gold = {r["id"]: r for r in map(json.loads, open(args.gold, encoding="utf-8"))}
@@ -64,7 +66,8 @@ def main() -> None:
         msgs = [{"role": "system", "content": system["content"] + tool_rule + STYLE + (TOOL_STYLE if tool_rule else "")},
                 user]
         try:
-            reply, _ = chat(args.base_url, args.model, msgs, key, max_tokens=6000, extra=no_thinking(args.base_url))
+            reply, _ = chat(args.base_url, args.model, msgs, key, max_tokens=12000 if args.thinking else 6000,
+                            extra=None if args.thinking else no_thinking(args.base_url))
         except Exception as err:  # noqa: BLE001 - one failed call must not stop the batch
             return None, f"error {str(err)[:80]}"
         reply = reply.strip()

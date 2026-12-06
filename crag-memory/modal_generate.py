@@ -29,15 +29,19 @@ image = (
 volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
 
 
-@app.function(image=image, gpu="H100", volumes={"/mnt/halo": volume}, timeout=2 * 3600)
+@app.function(image=image, gpu="H100", volumes={"/mnt/halo": volume}, timeout=2 * 3600, max_containers=4)
 def generate(model: str, rows: list, max_tokens: int, max_len: int, samples: int = 1,
              temperature: float = 0.0, date_tool: bool = False) -> list:
     sys.path.insert(0, "/crag")
     from modal_eval import _wait_ready
     from openai_chat import chat, chat_with_dates
 
+    # A Halo export ships config.json alone, where vLLM applies no llama-4 query scale; Ministral 3 scales queries
+    # from position 16,384, so a window past it needs the scale set on the text config (a Hub repo id carries it).
+    scale = ["--hf-overrides", json.dumps({"text_config": {"llama_4_scaling": {
+        "original_max_position_embeddings": 16384, "beta": 0.1}}})] if model.startswith("/") else []
     server = subprocess.Popen(["vllm", "serve", model, "--served-model-name", "m", "--max-model-len", str(max_len),
-                               "--port", "8000"])
+                               "--port", "8000", *scale])
     try:
         _wait_ready(server, "http://127.0.0.1:8000/v1/models")
 

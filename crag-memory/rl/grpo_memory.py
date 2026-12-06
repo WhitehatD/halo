@@ -3,9 +3,9 @@
 Rollouts run the date tool inside generation, as crag runs it: the policy writes `<date>EXPR</date>`, the server
 stops there, the tool's ` = RESULT` line is appended as tokens the policy did not sample (masked out of the loss
 and the importance ratio through TRL's `env_mask`), and generation continues. The reward grades the final
-'Answer:' line against the item's computed gold (eval/grade.py): 1 right, 0 wrong, -0.5 for a reply with no
-'Answer:' line (a reply cut at the budget included, which the config scores rather than masks) or one that repeats a
-date call it already has the result of. A looping reply is thus ranked below a wrong one.
+'Answer:' line against the item's computed gold (eval/grade.py): 1 right, 0 wrong; a GoLongRL item gets its task's own
+score (rl/golong.py). A reply with no answer area (a reply cut at the budget included, which the config scores rather
+than masks) or one that repeats a date call it already has the result of gets -0.5. A looping reply is thus ranked below a wrong one.
 
   torchrun --nproc_per_node=1 crag-memory/rl/grpo_memory.py <config.yaml> --vllm_server_host=<host>
 """
@@ -13,9 +13,9 @@ date call it already has the result of. A looping reply is thus ranked below a w
 import collections
 import json
 import math
-import re
 import os
 import pathlib
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -26,11 +26,12 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parent / "eval"))
 os.environ.setdefault("TRL_EXPERIMENTAL_SILENCE", "1")
 
+from datetool import CLOSE, MAX_CALLS, OPEN, evaluate  # noqa: E402
+from golong import score as golong_score  # noqa: E402
+from grade import final_answer, grade  # noqa: E402
+
 import scripts.training.grpo.online as online_script  # noqa: E402
 from halo.entrypoints.script import with_distributed_teardown  # noqa: E402
-
-from datetool import CLOSE, MAX_CALLS, OPEN, evaluate  # noqa: E402
-from grade import final_answer, grade  # noqa: E402
 
 NO_ANSWER_REWARD = -0.5
 REPEATS_ALLOWED = 1  # the same expression may be called twice (a re-check), not more
@@ -112,16 +113,39 @@ def _loops(text: str) -> bool:
     return any(n > REPEATS_ALLOWED + 1 for n in calls.values())
 
 
+def _reward(text: str, gold: dict) -> float:
+    if _loops(text):
+        return NO_ANSWER_REWARD
+    if "golong" in gold:
+        got = golong_score(gold["golong"], text)
+        return NO_ANSWER_REWARD if got is None else got
+    if final_answer(text) is None:
+        return NO_ANSWER_REWARD
+    if grade(text, gold):
+        return 1.0
+    return _near_count(final_answer(text), gold)
+
+
+def _near_count(answer: str, gold: dict) -> float:
+    """Partial credit for a count or amount that misses: 0.75 per unit of distance for a small integer count, 0
+    elsewhere, so a reply that finds 4 of 5 mentions outranks one that finds 1."""
+    if gold.get("type") != "number":
+        return 0.0
+    want = float(gold["value"])
+    m = re.search(r"-?\d+(?:\.\d+)?", answer.replace(",", ""))
+    if m is None or want != int(want) or abs(want) > 50:
+        return 0.0
+    off = abs(float(m.group(0)) - want)
+    return 0.75 ** off if off == int(off) and off <= 3 else 0.0
+
+
 def memory_reward(completions: list, answer: list, **kwargs) -> list[float]:
-    """1 when the final 'Answer:' line matches the computed gold, 0 when it does not, -0.5 for a reply with no
-    'Answer:' line or one that loops on a date call."""
+    """A memory item: 1 when the final 'Answer:' line matches the computed gold, else 0. A GoLongRL item: its task's
+    own score in [0, 1]. Either: -0.5 for a reply with no answer area or one that loops on a date call."""
     rewards = []
     for completion, gold in zip(completions, answer, strict=True):
         text = completion if isinstance(completion, str) else completion[-1]["content"]
-        if final_answer(text) is None or _loops(text):
-            rewards.append(NO_ANSWER_REWARD)
-        else:
-            rewards.append(1.0 if grade(text, json.loads(gold)) else 0.0)
+        rewards.append(_reward(text, json.loads(gold)))
     return rewards
 
 

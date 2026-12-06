@@ -1,0 +1,61 @@
+# Online GRPO v13 (RLVR) on top of SFT v9-wise60, launched through crag-memory/rl/grpo_memory.py, which adds the
+# date-tool rollout and the code-graded reward to Halo's scripts/training/grpo/online.py.
+# Prompts: the GoLongRL long-context items (Kwai-Klear/GoLongRL, each scored by its task metric, rl/golong.py) and
+# the v12 memory items, all of them ones v9-wise60 solves only sometimes (datagen/rl_prompts.py rule).
+# One trainer GPU beside one vLLM server GPU. The server loads the Hub release with --config-format mistral, which
+# applies the llama-4 query scale past 16,384, and takes v9-wise60 by the first weight push; window 32,768.
+
+# --- Model ---
+model_name_or_path: /outputs/checkpoints/v9-wise60
+use_liger_kernel: false               # Liger has no applier for this class
+
+# --- Dataset ---
+dataset:
+- /outputs/data/rl-v13.jsonl
+prompt_field: prompt
+answer_field: answer
+max_prompt_length: 30208              # a filter: longer rows are dropped, never cut
+max_completion_length: 2048           # the generation budget, tool lines included
+
+# --- GRPO objective (verifiable reward) ---
+num_generations: 8
+temperature: 1.0
+beta: 0.01                            # a light KL anchor to v9-wise60, against the drift seen in v11
+loss_type: dapo
+epsilon: 0.2
+epsilon_high: 0.28
+scale_rewards: group
+mask_truncated_completions: false  # a reply cut at the budget is scored (it has no Answer line), so a looping reply is penalized, never hidden
+drop_degenerate_groups: true
+use_chunked_grpo_logprobs: true
+
+# --- vLLM server ---
+use_vllm: true
+vllm_mode: server
+vllm_server_port: 8000
+vllm_server_timeout: 1200
+
+# --- Training ---
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 32       # 64 completions = 8 prompts x 8 per optimizer step
+max_steps: 120
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-06
+lr_scheduler_type: constant_with_warmup
+warmup_steps: 5
+bf16: true
+seed: 42
+
+# --- Output ---
+output_dir: /outputs/checkpoints/grpo-v13
+save_strategy: steps
+save_steps: 20
+save_only_model: true
+save_completions: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
