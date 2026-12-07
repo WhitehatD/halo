@@ -1,0 +1,24 @@
+started Sun Dec  6 13:44:10 RST 2026
+/mnt/halo/checkpoints/ministral3-3b-memory-sft-v9/checkpoint-382-wise60 250 replies, 0 empty
+/mnt/halo/checkpoints/ministral3-3b-memory-sft-v9/checkpoint-382-wise60 250 replies, 0 empty
+mistralai/Ministral-3-3B-Instruct-2512-BF16 250 replies, 0 empty
+mistralai/Ministral-3-3B-Instruct-2512-BF16 250 replies, 0 empty
+/mnt/halo/checkpoints/ministral3-3b-memory-sft-v9/checkpoint-382-wise60 514 replies, 0 empty
+/mnt/halo/checkpoints/ministral3-3b-memory-sft-v9/checkpoint-382-wise60 513 replies, 0 empty
+/mnt/halo/checkpoints/ministral3-3b-memory-sft-v9/checkpoint-382-wise60 513 replies, 0 empty
+mistralai/Ministral-3-3B-Instruct-2512-BF16 514 replies, 0 empty
+mistralai/Ministral-3-3B-Instruct-2512-BF16 513 replies, 0 empty
+mistralai/Ministral-3-3B-Instruct-2512-BF16 513 replies, 0 empty
+== LongMemEval 500, judge openai
+checkpoint-382-wise60 reader 387/500 {'knowledge-update': '72/78', 'multi-session': '94/133', 'single-session-assistant': '53/56', 'single-session-preference': '13/30', 'single-session-user': '65/70', 'temporal-reasoning': '90/133'}
+Ministral-3-3B-Instruct-2512-BF16 reader 324/500 {'knowledge-update': '49/78', 'multi-session': '76/133', 'single-session-assistant': '53/56', 'single-session-preference': '9/30', 'single-session-user': '65/70', 'temporal-reasoning': '72/133'}
+== LoCoMo 1540, judge openai
+checkpoint-382-wise60 1167/1540 {'multi-hop': '212/282', 'open-domain': '54/96', 'single-hop': '718/841', 'temporal': '183/321'} judge errors 0
+Ministral-3-3B-Instruct-2512-BF16 1176/1540 {'multi-hop': '215/282', 'open-domain': '63/96', 'single-hop': '750/841', 'temporal': '148/321'} judge errors 0
+== LongMemEval 500, judge deepseek
+checkpoint-382-wise60 reader 379/500 {'knowledge-update': '67/78', 'multi-session': '91/133', 'single-session-assistant': '51/56', 'single-session-preference': '21/30', 'single-session-user': '61/70', 'temporal-reasoning': '88/133'}
+Ministral-3-3B-Instruct-2512-BF16 reader 315/500 {'knowledge-update': '42/78', 'multi-session': '72/133', 'single-session-assistant': '53/56', 'single-session-preference': '15/30', 'single-session-user': '64/70', 'temporal-reasoning': '69/133'}
+== LoCoMo 1540, judge deepseek
+checkpoint-382-wise60 1071/1540 {'multi-hop': '176/282', 'open-domain': '46/96', 'single-hop': '702/841', 'temporal': '147/321'} judge errors 0
+Ministral-3-3B-Instruct-2512-BF16 1100/1540 {'multi-hop': '191/282', 'open-domain': '56/96', 'single-hop': '733/841', 'temporal': '120/321'} judge errors 0
+done Sun Dec  6 13:55:04 RST 2026

@@ -1,0 +1,47 @@
+== lme-500-reader.jsonl
+{
+  "train": 20432,
+  "eval": 500,
+  "exact_duplicates": 0,
+  "max_similarity": 0.0,
+  "p95_similarity": 0.0,
+  "median_similarity": 0.0,
+  "eval_items_above_0.5": 0,
+  "eval_items_above_0.8": 0
+}
+
+== locomo-reader.jsonl
+{
+  "train": 20432,
+  "eval": 1540,
+  "exact_duplicates": 0,
+  "max_similarity": 0.0,
+  "p95_similarity": 0.0,
+  "median_similarity": 0.0,
+  "eval_items_above_0.5": 0,
+  "eval_items_above_0.8": 0
+}
+
+== dialogs-eval.jsonl
+{
+  "train": 20432,
+  "eval": 667,
+  "exact_duplicates": 0,
+  "max_similarity": 0.0,
+  "p95_similarity": 0.0,
+  "median_similarity": 0.0,
+  "eval_items_above_0.5": 0,
+  "eval_items_above_0.8": 0
+}
+
+== asst-eval.jsonl
+{
+  "train": 20432,
+  "eval": 457,
+  "exact_duplicates": 0,
+  "max_similarity": 0.0,
+  "p95_similarity": 0.0,
+  "median_similarity": 0.0,
+  "eval_items_above_0.5": 0,
+  "eval_items_above_0.8": 0
+}

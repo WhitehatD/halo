@@ -31,10 +31,10 @@ track: "ft-mistral"
 partner_tracks: ["modal", "nebius", "openrouter"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Ministral 3B memory reader for a laptop, 61% to 79% on LongMemEval-500"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Small models are bad at remembering. The base Ministral 3B gets 39% of LongMemEval wrong, and most of its misses are about dates or about facts that changed over time. I trained it to be the memory reader inside crag, my local memory tool for coding agents, so it has to get this right and still run on a laptop. After training it gets 79% of LongMemEval-500 right, up from 61%, which removes 46% of its wrong answers. Knowledge-update questions went from 56% to 90%, and LoCoMo's date questions from 37% to 75%. I ran other small models through the same prompt, date tool and judge. Ministral-3-3B-Reasoning scores 354, granite-4.2-3b 349 and Qwen3-4B-Instruct-2507 344, against 395 for Cortex. Qwen3.5-4B scores 416, ahead of Cortex, but it is a larger model that thinks for a median of about 2,350 tokens per answer, where Cortex writes about 140. The 4-bit GGUF is 2.0 GB and scored 409 in one run with llama.cpp, so quantizing cost nothing measurable. The biggest gain came from taking date arithmetic away from the model. When it needs to count days it writes a call like <date>2023-05-22 - 14 days</date>, and the harness fills in the result before it continues. Most of the LoCoMo improvement is on date questions. The training data is synthetic, because real chat logs don't come with correct answers. Each example starts from a timeline of an invented person's life, and the chats are written from that timeline, so I know the right answer to every question before any model answers it. DeepSeek V4.1 Flash and Qwen4-35B-A3B wrote the reasoning the model learns from, and I threw out every answer that didn't match. 20,432 examples are left. An earlier version learned to say \"not in the history\" to questions it could answer. To fix that, each training question now comes with a second question about the same chats that asks for something they never mention, so the model sees both cases side by side. Training is one epoch on one H200 with Halo's SFT script. Afterwards I average the weights with the base at 0.6 (WiSE-FT), which keeps math and general knowledge within about 2 points of the base. All the code is in crag-memory/, and Halo itself is unchanged."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "2ffbfc15639dc288163214618e17a2e76d63c1fa"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "docker run --rm --gpus all --ipc=host -v \"$PWD:/w\" -w /w --entrypoint python3 public.ecr.aws/whitecircle/halo:vllm-0.32.0 crag-memory/eval/memory_eval.py --model WhitehatD/Ministral-3B-Cortex --bench lme --seed 0 --work /tmp/memory-eval"       # ONE command that reproduces your result
+  config: "crag-memory/configs/ministral3-3b-memory-sft-v17.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "H100"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 8     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +68,37 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "LongMemEval-500 accuracy (oracle sessions, gpt-oss-120b judge with LongMemEval's prompts)"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "% of 500 questions correct"
+  baseline: 61.0    # headline number WITHOUT your change (base commit, or the base model)
+  value: 78.9       # the same WITH it
+  repeats: 3     # how many times you measured each side. At least 3.
+  seed: 42
+  conditions: "One H100 80 GB with the Halo image public.ecr.aws/whitecircle/halo:vllm-0.32.0. vLLM serves the reader at temperature 0 with up to 2,048 new tokens and a 32,768-token context (65,536 for LoCoMo), and the date tool runs for every question. Then the same GPU serves openai/gpt-oss-120b as the judge, with reasoning effort low and LongMemEval's own judge prompts, and the verdict is read from its final channel. The baseline is mistralai/Ministral-3-3B-Instruct-2512-BF16 and the value is WhitehatD/Ministral-3B-Cortex. The judge is fixed by the command, not passed in, so a rerun uses the same one. Each side ran with eval seeds 0, 1 and 2 (--seed sets the reader's sampling seed only), and baseline and value are the means. The per-seed counts are in points. vLLM batching is not bitwise deterministic at temperature 0, so the seeds differ by up to 15 questions. result.seed is the training seed."    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {label: "LongMemEval-500 correct, seed 0", baseline: 311, value: 397}
+    - {label: "LongMemEval-500 correct, seed 1", baseline: 305, value: 394}
+    - {label: "LongMemEval-500 correct, seed 2", baseline: 299, value: 393}
+    - {label: "LongMemEval-500 accuracy %, mean of 3", baseline: 61.0, value: 78.9}
+    - {label: "LoCoMo-1540 (categories 1-4) correct, seed 0", baseline: 1040, value: 1192}
+    - {label: "LoCoMo-1540 (categories 1-4) correct, seed 1", baseline: 1045, value: 1177}
+    - {label: "LoCoMo-1540 (categories 1-4) correct, seed 2", baseline: 1040, value: 1191}
+    - {label: "LoCoMo-1540 accuracy %, mean of 3 (--bench locomo, 9 min)", baseline: 67.6, value: 77.1}
+    - {label: "LongMemEval-500 wrong answers %, mean of 3", baseline: 39.0, value: 21.1}
+    - {label: "LongMemEval knowledge-update accuracy % (78 questions), mean of 3", baseline: 55.6, value: 90.2}
+    - {label: "LongMemEval temporal-reasoning accuracy % (133 questions), mean of 3", baseline: 46.4, value: 72.7}
+    - {label: "LoCoMo temporal accuracy % (321 questions), mean of 3", baseline: 37.1, value: 75.2}
+    - {label: "LongMemEval, the 300 questions never used during development, accuracy %, mean of 3", baseline: 65.0, value: 82.1}
+    - {label: "LongMemEval, the 200 questions used to pick checkpoints up to v15, accuracy %, mean of 3", baseline: 55.0, value: 74.2}
+    - {label: "LongMemEval-500 correct, Cortex bf16 (baseline, mean of 3) vs Cortex 4-bit GGUF Q4_K_M on llama.cpp (value, one run)", baseline: 394.7, value: 409}
+    - {label: "GSM8K 8-shot CoT strict, lm-eval 0.4.13", baseline: 85.75, value: 83.4}
+    - {label: "MMLU-Pro 5-shot exact match", baseline: 47.61, value: 45.34}
+    - {label: "ARC-Challenge chat exact match", baseline: 83.79, value: 85.15}
+    - {label: "IFEval prompt-level strict", baseline: 44.55, value: 50.83}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +121,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "https://huggingface.co/WhitehatD/Ministral-3B-Cortex"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  recipe: "crag-memory/configs/ministral3-3b-memory-sft-v17.yaml"            # path of the Halo config you trained with
+  command: "python -m modal run crag-memory/modal_train.py::train --config ministral3-3b-memory-sft-v17.yaml && python -m modal run crag-memory/modal_merge.py --tuned /mnt/halo/checkpoints/ministral3-3b-memory-sft-v17/checkpoint-626 --alphas 0.6"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "https://huggingface.co/datasets/WhitehatD/ministral-cortex-memory-sft"           # where your FULL training dataset is, on HuggingFace
+  dataset_code: "crag-memory/datagen/"      # path of the code that generated it
+  generated_with: ["Nebius Token Factory: deepseek-ai/DeepSeek-V4.1-Flash-1017", "Hugging Face router: deepseek-ai/DeepSeek-V4.1-Flash-1017", "OpenRouter: deepseek/deepseek-v4.1-flash-1017", "Modal (self-hosted vLLM): Qwen/Qwen4-35B-A3B-FP8", "Hugging Face router: Qwen/Qwen4-35B-A3B", "Modal (self-hosted vLLM): mistralai/Ministral-3-3B-Instruct-2512-BF16"]    # models that generated the data, each as "<service>: <model>"
+  eval_command: "docker run --rm --gpus all --ipc=host -v \"$PWD:/w\" -w /w --entrypoint python3 public.ecr.aws/whitecircle/halo:vllm-0.32.0 crag-memory/eval/memory_eval.py --model WhitehatD/Ministral-3B-Cortex --bench lme --seed 0 --work /tmp/memory-eval"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "The command downloads both benchmarks. LongMemEval is longmemeval_oracle.json from huggingface.co/datasets/xiaowu0162/longmemeval-cleaned, all 500 questions. LoCoMo is locomo10.json from github.com/snap-research/locomo at commit 3eb6f2c, the 1,540 questions of categories 1 to 4. Pass --model mistralai/Ministral-3-3B-Instruct-2512-BF16 to score the base and --bench locomo for LoCoMo. Checkpoints were chosen on two held-out synthetic sets, which are the heldout splits of the dataset repo."         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -120,7 +139,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
+  used: "Modal ran every GPU job for $128 between Dec 1 and Dec 7: Halo SFT on one H200, the WiSE-FT merges, vLLM evaluation of every checkpoint and of the peer models, the lm-eval regression check, the GGUF export and the 4-bit scoring with llama.cpp, the contamination check, and a self-hosted Qwen4-35B-A3B teacher for data generation. Nebius Token Factory served DeepSeek V4.1 Flash for world plans, project notes and teacher answers. OpenRouter served DeepSeek V4.1 Flash for raw chat transcripts and ran the comparison of seven teachers that picked Qwen4-35B-A3B, for about $45."          # which partner platforms you used, and for what
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -149,17 +168,17 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on: ["mistralai/Ministral-3-3B-Instruct-2512-BF16 (base model, Apache-2.0)", "LongMemEval: Wu et al. 2024, arXiv 2410.10813; data xiaowu0162/longmemeval-cleaned and its judge prompts", "LoCoMo: Maharana et al. 2024, github.com/snap-research/locomo (eval data)", "Mem0 LoCoMo judge prompt: github.com/mem0ai/mem0, evaluation/metrics/llm_judge.py", "WiSE-FT weight interpolation: Wortsman et al. 2022, arXiv 2109.01903", "FactGuard unanswerable-twin idea: arXiv 2504.05607", "HuggingFaceH4/ultrachat_200k (distractor sessions and self-distillation prompts)", "Kwai-Klear/GoLongRL and its reward code (RL experiments in crag-memory/rl/, not in the final model)", "Data generators: DeepSeek V4.1 Flash, Qwen4-35B-A3B; judges: gpt-oss-120b, gpt-5.4-mini, DeepSeek V4.1 Flash", "vLLM, llama.cpp b12972, EleutherAI lm-evaluation-harness 0.4.13"]       # anyone else's published work you reused. You only get credit for what you add on top.
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
+artifacts: ["crag-memory/results/"]       # paths with logs, traces or profiles
 agents:             # coding agents used: - {name: "Claude Code", model: "..."}
   - {name: "Claude Code", model: "claude-opus-5-5"}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+notes: "The base model and Cortex go through the same command: same prompt and memory, same date tool, same limit of 2,048 new tokens at temperature 0, same judge. All numbers in the description and in result come from crag-memory/eval/memory_eval.py with its own judge, gpt-oss-120b served by vLLM on the same GPU, reasoning_effort low, temperature 0, judge seed 0, verdict read from the judge's final channel; only the reader seed changes between runs. Across eval seeds 0, 1 and 2 Cortex scored 393 to 397 on LongMemEval-500 and the base 299 to 311, so a rerun should land in those ranges. Peer models and the 4-bit GGUF were run once each with the same prompt and date tool, and their saved replies were judged by the same command judge (crag-memory/results/eval-command/rejudge-peers-gptoss.jsonl): Qwen3.5-4B 416, gemma-4-E4B 355, Ministral-3-3B-Reasoning 354 (model-card settings, no date tool, since it was never trained on it), granite-4.2-3b 349, Qwen3-4B-Instruct-2507 344, Phi-4-mini 259, Cortex 4-bit GGUF (Q4_K_M with an importance matrix, 2.0 GB, llama.cpp b12972) 409. Median answer length: Qwen3.5-4B about 2,350 tokens, Cortex about 140. Judge sensitivity, not part of the rerun: on one earlier set of Cortex replies gpt-5.4-mini gave 404, DeepSeek V4.1 Flash 408 and gpt-oss-120b 390, and on the base 324, 315 and 311, so judges differ by up to 18 questions while the gain stays 77 to 93. Contamination: the data generators never read LongMemEval or LoCoMo; LongMemEval's session-header date format and its share of unanswerable questions (30 of 500) were copied by design. The training set has 0 exact duplicates against LongMemEval-500, LoCoMo-1540 and both held-out sets, and its highest 5-gram MinHash similarity to any of them is 0.0. Selection: up to round v15, 200 of the 500 LongMemEval questions were used to pick checkpoints and data mixes, and part of the v17 data comes from those rounds. On the other 300 questions the base scores 65.0% and Cortex 82.1% (three seeds), a gain of 17.1 points, against 19.2 on the 200. v16 and v17 were chosen on two synthetic held-out sets (667 and 457 questions) before LongMemEval and LoCoMo were run. In v17 that choice was the 0.8 merge; its GSM8K drop led me to evaluate the 0.6 merge as well, on the regression suite and then on LongMemEval and LoCoMo, and I submitted 0.6 with both merges' scores in view. 0.8 scored higher on LongMemEval (414 against 404 with gpt-5.4-mini). The eval needs one 80 GB GPU and downloads gpt-oss-120b, about 65 GB."           # free form: anything else the judges should know
+limitations: "LongMemEval's oracle setting gives the reader only the sessions that hold the evidence, up to about 100,000 tokens, so retrieval over a much larger history is not tested. The model is trained and tested in English only. On LoCoMo, multi-hop questions did not improve (about 150 against 160 of 282), and most of the gain came from temporal questions (123 to 247 of 321). Single-session preference questions remain the weakest type, about 21 of 30. GSM8K and MMLU-Pro each dropped 2.3 points. The scores come from an LLM judge, and the three judges differ by up to 17 questions on the same replies. The date tool needs a server that can continue an assistant turn, such as vLLM with continue_final_message or llama-server's /completion route."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

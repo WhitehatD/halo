@@ -1,0 +1,7 @@
+250 replies, 12 empty
+250 replies, 10 empty
+== openai
+Ministral-3-3B-Reasoning-2512 reader 356/500 {'knowledge-update': '51/78', 'multi-session': '83/133', 'single-session-assistant': '55/56', 'single-session-preference': '14/30', 'single-session-user': '65/70', 'temporal-reasoning': '88/133'}
+== deepseek
+Ministral-3-3B-Reasoning-2512 reader 359/500 {'knowledge-update': '51/78', 'multi-session': '81/133', 'single-session-assistant': '55/56', 'single-session-preference': '19/30', 'single-session-user': '65/70', 'temporal-reasoning': '88/133'}
+median tokens 504 hit cap 22 errors 0

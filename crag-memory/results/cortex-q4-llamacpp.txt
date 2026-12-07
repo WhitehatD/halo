@@ -1,0 +1,6 @@
+started Mon Dec  7 02:25:09 RST 2026; llama.cpp b12972, raw-text continuation for date calls, 8 slots x 98304
+== judge openai
+v17-wise60-Q4_K_M-imat reader 413/500 {'knowledge-update': '71/78', 'multi-session': '94/133', 'single-session-assistant': '55/56', 'single-session-preference': '17/30', 'single-session-user': '67/70', 'temporal-reasoning': '109/133'}
+== judge deepseek
+v17-wise60-Q4_K_M-imat reader 414/500 {'knowledge-update': '70/78', 'multi-session': '95/133', 'single-session-assistant': '56/56', 'single-session-preference': '24/30', 'single-session-user': '63/70', 'temporal-reasoning': '106/133'}
+done Mon Dec  7 02:33:56 RST 2026

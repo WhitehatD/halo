@@ -1,0 +1,19 @@
+started Sun Dec  6 23:18:14 RST 2026
+Qwen/Qwen3.5-4B 500 replies, 1 empty
+google/gemma-4-E4B-it 500 replies, 0 empty
+ibm-granite/granite-4.2-3b 500 replies, 0 empty
+Qwen/Qwen3-4B-Instruct-2507 500 replies, 0 empty
+microsoft/Phi-4-mini-instruct 500 replies, 0 empty
+== openai
+Qwen3-4B-Instruct-2507 reader 348/500 {'knowledge-update': '58/78', 'multi-session': '80/133', 'single-session-assistant': '54/56', 'single-session-preference': '9/30', 'single-session-user': '68/70', 'temporal-reasoning': '79/133'}
+Qwen3.5-4B reader 396/500 {'knowledge-update': '67/78', 'multi-session': '104/133', 'single-session-assistant': '53/56', 'single-session-preference': '2/30', 'single-session-user': '61/70', 'temporal-reasoning': '109/133'}
+gemma-4-E4B-it reader 363/500 {'knowledge-update': '64/78', 'multi-session': '85/133', 'single-session-assistant': '54/56', 'single-session-preference': '14/30', 'single-session-user': '69/70', 'temporal-reasoning': '77/133'}
+granite-4.2-3b reader 374/500 {'knowledge-update': '57/78', 'multi-session': '90/133', 'single-session-assistant': '54/56', 'single-session-preference': '11/30', 'single-session-user': '67/70', 'temporal-reasoning': '95/133'}
+Phi-4-mini-instruct reader 282/500 {'knowledge-update': '56/78', 'multi-session': '53/133', 'single-session-assistant': '45/56', 'single-session-preference': '2/30', 'single-session-user': '58/70', 'temporal-reasoning': '68/133'}
+== deepseek
+Qwen3-4B-Instruct-2507 reader 346/500 {'knowledge-update': '57/78', 'multi-session': '73/133', 'single-session-assistant': '54/56', 'single-session-preference': '16/30', 'single-session-user': '68/70', 'temporal-reasoning': '78/133'}
+Qwen3.5-4B reader 413/500 {'knowledge-update': '68/78', 'multi-session': '109/133', 'single-session-assistant': '53/56', 'single-session-preference': '5/30', 'single-session-user': '64/70', 'temporal-reasoning': '114/133'}
+gemma-4-E4B-it reader 367/500 {'knowledge-update': '63/78', 'multi-session': '83/133', 'single-session-assistant': '55/56', 'single-session-preference': '19/30', 'single-session-user': '66/70', 'temporal-reasoning': '81/133'}
+granite-4.2-3b reader 368/500 {'knowledge-update': '60/78', 'multi-session': '88/133', 'single-session-assistant': '54/56', 'single-session-preference': '22/30', 'single-session-user': '67/70', 'temporal-reasoning': '77/133'}
+Phi-4-mini-instruct reader 272/500 {'knowledge-update': '56/78', 'multi-session': '49/133', 'single-session-assistant': '44/56', 'single-session-preference': '3/30', 'single-session-user': '56/70', 'temporal-reasoning': '64/133'}
+done Sun Dec  6 23:34:59 RST 2026

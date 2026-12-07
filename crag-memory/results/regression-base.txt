@@ -1,0 +1,29 @@
+base
+|       Tasks       |Version|     Filter      |n-shot|        Metric         |   |Value |   |Stderr|
+|-------------------|------:|-----------------|-----:|-----------------------|---|-----:|---|------|
+|mmlu_pro           |    2.0|custom-extract   |     5|exact_match            |↑  |0.4761|±  |0.0044|
+| - biology         |    3.1|custom-extract   |     5|exact_match            |↑  |0.6932|±  |0.0172|
+| - business        |    3.1|custom-extract   |     5|exact_match            |↑  |0.5488|±  |0.0177|
+| - chemistry       |    3.1|custom-extract   |     5|exact_match            |↑  |0.4735|±  |0.0148|
+| - computer_science|    3.1|custom-extract   |     5|exact_match            |↑  |0.4415|±  |0.0246|
+| - economics       |    3.1|custom-extract   |     5|exact_match            |↑  |0.5675|±  |0.0171|
+| - engineering     |    3.1|custom-extract   |     5|exact_match            |↑  |0.2962|±  |0.0147|
+| - health          |    3.1|custom-extract   |     5|exact_match            |↑  |0.5330|±  |0.0175|
+| - history         |    3.1|custom-extract   |     5|exact_match            |↑  |0.3806|±  |0.0249|
+| - law             |    3.1|custom-extract   |     5|exact_match            |↑  |0.2334|±  |0.0128|
+| - math            |    3.1|custom-extract   |     5|exact_match            |↑  |0.5648|±  |0.0135|
+| - other           |    3.1|custom-extract   |     5|exact_match            |↑  |0.4827|±  |0.0164|
+| - philosophy      |    3.1|custom-extract   |     5|exact_match            |↑  |0.3868|±  |0.0218|
+| - physics         |    3.1|custom-extract   |     5|exact_match            |↑  |0.4704|±  |0.0139|
+| - psychology      |    3.1|custom-extract   |     5|exact_match            |↑  |0.5815|±  |0.0175|
+|arc_challenge_chat |    1.0|remove_whitespace|     0|exact_match            |↑  |0.8379|±  |0.0108|
+|gsm8k_cot_llama    |    4.0|flexible-extract |     8|exact_match            |↑  |0.8567|±  |0.0097|
+|                   |       |strict-match     |     8|exact_match            |↑  |0.8575|±  |0.0096|
+|ifeval             |    4.0|none             |     0|inst_level_loose_acc   |↑  |0.6643|±  |   N/A|
+|                   |       |none             |     0|inst_level_strict_acc  |↑  |0.5935|±  |   N/A|
+|                   |       |none             |     0|prompt_level_loose_acc |↑  |0.5305|±  |0.0215|
+|                   |       |none             |     0|prompt_level_strict_acc|↑  |0.4455|±  |0.0214|
+
+| Groups |Version|    Filter    |n-shot|  Metric   |   |Value |   |Stderr|
+|--------|------:|--------------|-----:|-----------|---|-----:|---|-----:|
+|mmlu_pro|      2|custom-extract|     5|exact_match|↑  |0.4761|±  |0.0044|

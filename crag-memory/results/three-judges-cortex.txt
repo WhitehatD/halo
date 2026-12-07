@@ -1,0 +1,15 @@
+started Mon Dec  7 01:27:23 RST 2026
+/mnt/halo/checkpoints/ministral3-3b-memory-sft-v17/checkpoint-626-wise60 500 replies, 0 empty
+/mnt/halo/checkpoints/ministral3-3b-memory-sft-v17/checkpoint-626-wise60 770 replies, 0 empty
+/mnt/halo/checkpoints/ministral3-3b-memory-sft-v17/checkpoint-626-wise60 770 replies, 0 empty
+== LongMemEval 500, judge openai
+checkpoint-626-wise60 reader 404/500 {'knowledge-update': '71/78', 'multi-session': '91/133', 'single-session-assistant': '53/56', 'single-session-preference': '17/30', 'single-session-user': '66/70', 'temporal-reasoning': '106/133'}
+== LongMemEval 500, judge deepseek
+checkpoint-626-wise60 reader 408/500 {'knowledge-update': '71/78', 'multi-session': '93/133', 'single-session-assistant': '52/56', 'single-session-preference': '24/30', 'single-session-user': '65/70', 'temporal-reasoning': '103/133'}
+== LongMemEval 500, judge gptoss
+checkpoint-626-wise60 reader 391/500 {'knowledge-update': '71/78', 'multi-session': '88/133', 'single-session-assistant': '52/56', 'single-session-preference': '20/30', 'single-session-user': '64/70', 'temporal-reasoning': '96/133'}
+== LoCoMo 1540, judge openai
+checkpoint-626-wise60 1333/1540 {'multi-hop': '233/282', 'open-domain': '63/96', 'single-hop': '772/841', 'temporal': '265/321'} judge errors 0
+== LoCoMo 1540, judge deepseek
+checkpoint-626-wise60 1217/1540 {'multi-hop': '168/282', 'open-domain': '58/96', 'single-hop': '750/841', 'temporal': '241/321'} judge errors 0
+done Mon Dec  7 01:34:43 RST 2026
