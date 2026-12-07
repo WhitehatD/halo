@@ -177,6 +177,22 @@ def _answer_line(reply: str) -> str:
     return lines[-1] if lines else reply[-1500:]
 
 
+def judge_reply(item: dict, reply: str, bench: str) -> tuple[bool, str]:
+    """(correct, the judge's full reply) for one reader reply, from the judge served at URL."""
+    if not reply.strip() or reply.startswith("[error:"):
+        return False, ""
+    shown = _answer_line(reply) if bench == "locomo" else reply
+    prompt = item["judge"].format(q=item["q"], a=item["a"], r=shown)
+    # Effort medium agreed with two API judges on 98.1% of 5,601 replies they agree on, low on 97.5%.
+    text = chat(URL, "m", [{"role": "user", "content": prompt}], "x", max_tokens=4000,
+                extra={"reasoning_effort": "medium"})[0]
+    said = _final_channel(text)
+    if bench == "locomo":
+        return "CORRECT" in said.upper() and "WRONG" not in said.upper(), text
+    words = re.findall(r"\b(yes|no)\b", said.lower())
+    return bool(words) and words[-1] == "yes", text
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", required=True, help="Hub id or local path of the reader")
@@ -211,22 +227,9 @@ def main() -> None:
 
     judge = serve(args.judge, 16384, [])
     try:
-        def verdict(pair: tuple[dict, str]) -> tuple[bool, str]:
-            item, reply = pair
-            if not reply.strip() or reply.startswith("[error:"):
-                return False, ""
-            shown = _answer_line(reply) if args.bench == "locomo" else reply
-            prompt = item["judge"].format(q=item["q"], a=item["a"], r=shown)
-            text = chat(URL, "m", [{"role": "user", "content": prompt}], "x", max_tokens=2000,
-                        extra={"reasoning_effort": "low"})[0]
-            said = _final_channel(text)
-            if args.bench == "locomo":
-                return "CORRECT" in said.upper() and "WRONG" not in said.upper(), text
-            words = re.findall(r"\b(yes|no)\b", said.lower())
-            return bool(words) and words[-1] == "yes", text
-
         with ThreadPoolExecutor(args.workers) as pool:
-            correct, verdicts = (list(x) for x in zip(*pool.map(verdict, zip(items, replies, strict=True)), strict=True))
+            correct, verdicts = (list(x) for x in zip(*pool.map(lambda p: judge_reply(*p, args.bench),
+                                                                 zip(items, replies, strict=True)), strict=True))
     finally:
         stop(judge)
 
