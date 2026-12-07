@@ -31,11 +31,13 @@ volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
 @app.function(image=image, cpu=8, memory=32768, volumes={"/mnt/halo": volume}, timeout=3600)
 def export(model: str, quant: str) -> str:
     src = pathlib.Path(model)
-    f16 = pathlib.Path("/tmp") / f"{src.name}-f16.gguf"
     out = src.parent / f"{src.name}-{quant}.gguf"
+    # F16 is kept as the export itself: an imatrix quantization has to start from it, not from a quantized file.
+    f16 = out if quant == "F16" else pathlib.Path("/tmp") / f"{src.name}-f16.gguf"
     subprocess.run(["python", "/llama.cpp/convert_hf_to_gguf.py", str(src), "--outtype", "f16", "--outfile", str(f16)],
                    check=True)
-    subprocess.run(["/llama.cpp/build/bin/llama-quantize", str(f16), str(out), quant], check=True)
+    if quant != "F16":
+        subprocess.run(["/llama.cpp/build/bin/llama-quantize", str(f16), str(out), quant], check=True)
     volume.commit()
     return f"{out} ({out.stat().st_size / 2**30:.2f} GiB)"
 

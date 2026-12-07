@@ -38,7 +38,8 @@ output_dir: /mnt/halo/checkpoints/ministral3-3b-memory-sft-v16
 save_strategy: steps
 save_steps: 100
 save_total_limit: 4
-save_only_model: true
+save_only_model: false               # optimizer state too, so a preempted run resumes exactly
+resume_from_checkpoint: true          # picks up the newest complete checkpoint; a fresh run when there is none
 eval_strategy: steps
 eval_steps: 100
 
