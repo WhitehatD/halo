@@ -6,7 +6,10 @@ Run it in Halo's vLLM image, which has vLLM on PATH:
 
   docker run --rm --gpus all --ipc=host -v "$PWD:/w" -w /w --entrypoint python3 \
       public.ecr.aws/whitecircle/halo:vllm-0.32.0 crag-memory/eval/memory_eval.py \
-      --model mistralai/Ministral-3-3B-Instruct-2512-BF16 --bench lme --work /tmp/memory-eval
+      --model WhitehatD/Ministral-3B-Cortex --bench lme --seed 0 --work /tmp/memory-eval
+
+--model mistralai/Ministral-3-3B-Instruct-2512-BF16 scores the base, --bench locomo the other benchmark. One H100 80 GB
+holds the reader and then gpt-oss-120b, one after the other.
 
 Prints one JSON line: the score, its parts per question type, and the counts; replies and verdicts stay in --work.
 """
@@ -21,6 +24,8 @@ import sys
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+
+from huggingface_hub import hf_hub_download
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from openai_chat import chat, chat_with_dates  # noqa: E402
@@ -154,9 +159,8 @@ def stop(proc: subprocess.Popen) -> None:
 def needs_query_scale(model: str) -> bool:
     """True for a Ministral 3 checkpoint (its config carries llama_4_scaling_beta), whatever its repo is called."""
     local = pathlib.Path(model) / "config.json"
-    raw = local.read_text(encoding="utf-8") if local.exists() else urllib.request.urlopen(
-        f"https://huggingface.co/{model}/resolve/main/config.json", timeout=60).read().decode()
-    config = json.loads(raw)
+    path = local if local.exists() else pathlib.Path(hf_hub_download(model, "config.json"))
+    config = json.loads(path.read_text(encoding="utf-8"))
     rope = config.get("text_config", config).get("rope_parameters") or {}
     return "llama_4_scaling_beta" in rope
 
