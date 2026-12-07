@@ -10,7 +10,7 @@
 
 ## What changed and why
 
-Small models are bad at remembering. The base Ministral 3B gets 39% of LongMemEval wrong, and most of its misses are about dates or about facts that changed over time. I trained it to be the memory reader inside [crag](https://crag.sh), my local memory tool for coding agents, so it has to get this right and still run on a laptop.
+Long-term memory for assistants usually means sending your history to a large model in the cloud. Cortex does it on the device: a 3B model whose 4-bit file is 2 GB, small enough to run on a laptop with llama.cpp. Of the open models at 3B to 4B that I ran through the same test, it is the most accurate one that answers without long thinking. I built it as the memory reader inside [crag](https://crag.sh), my local memory tool for coding agents. The base Ministral 3B gets 39% of LongMemEval wrong, and most of its misses are about dates or about facts that changed over time.
 
 After training it gets 79% of LongMemEval-500 right, up from 61%, which removes 46% of its wrong answers. Knowledge-update questions went from 56% to 90%, and LoCoMo's date questions from 37% to 75%. I ran other small models through the same prompt, date tool and judge. Ministral-3-3B-Reasoning scores 354, granite-4.2-3b 349 and Qwen3-4B-Instruct-2507 344, against 395 for Cortex. Qwen3.5-4B scores 416, ahead of Cortex, but it is a larger model that thinks for a median of about 2,350 tokens per answer, where Cortex writes about 140. The 4-bit GGUF is 2.0 GB and scored 409 in one run with llama.cpp, so quantizing cost nothing measurable.
 
