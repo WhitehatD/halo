@@ -161,6 +161,13 @@ def needs_query_scale(model: str) -> bool:
     return "llama_4_scaling_beta" in rope
 
 
+def _final_channel(text: str) -> str:
+    """The judge's verdict alone. vLLM here serves gpt-oss without its reasoning parser, so the reply carries the
+    harmony analysis channel too ("analysis...assistantfinalyes"); a yes/no or CORRECT/WRONG inside the analysis
+    must not decide the verdict."""
+    return text.rsplit("assistantfinal", 1)[-1]
+
+
 def _answer_line(reply: str) -> str:
     lines = re.findall(r"(?im)^\W*answer\s*[:：]\s*(.+)$", reply)
     return lines[-1] if lines else reply[-1500:]
@@ -200,27 +207,28 @@ def main() -> None:
 
     judge = serve(args.judge, 16384, [])
     try:
-        def verdict(pair: tuple[dict, str]) -> bool:
+        def verdict(pair: tuple[dict, str]) -> tuple[bool, str]:
             item, reply = pair
             if not reply.strip() or reply.startswith("[error:"):
-                return False
+                return False, ""
             shown = _answer_line(reply) if args.bench == "locomo" else reply
             prompt = item["judge"].format(q=item["q"], a=item["a"], r=shown)
             text = chat(URL, "m", [{"role": "user", "content": prompt}], "x", max_tokens=2000,
                         extra={"reasoning_effort": "low"})[0]
+            said = _final_channel(text)
             if args.bench == "locomo":
-                return "CORRECT" in text.upper() and "WRONG" not in text.upper()
-            words = re.findall(r"\b(yes|no)\b", text.lower())
-            return bool(words) and words[-1] == "yes"
+                return "CORRECT" in said.upper() and "WRONG" not in said.upper(), text
+            words = re.findall(r"\b(yes|no)\b", said.lower())
+            return bool(words) and words[-1] == "yes", text
 
         with ThreadPoolExecutor(args.workers) as pool:
-            correct = list(pool.map(verdict, zip(items, replies, strict=True)))
+            correct, verdicts = (list(x) for x in zip(*pool.map(verdict, zip(items, replies, strict=True)), strict=True))
     finally:
         stop(judge)
 
     with open(work / f"{tag}.jsonl", "w", encoding="utf-8") as f:
-        for item, reply, ok in zip(items, replies, correct, strict=True):
-            f.write(json.dumps({"id": item["id"], "type": item["type"], "reply": reply, "correct": ok},
+        for item, reply, ok, said in zip(items, replies, correct, verdicts, strict=True):
+            f.write(json.dumps({"id": item["id"], "type": item["type"], "reply": reply, "correct": ok, "judge": said},
                                ensure_ascii=False) + "\n")
     parts = collections.defaultdict(lambda: [0, 0])
     for item, ok in zip(items, correct, strict=True):
