@@ -39,6 +39,21 @@ Every number in this file comes from the eval command below and its judge, gpt-o
 
 Per-seed counts on LongMemEval are 313, 310 and 304 for the base and 404, 400 and 405 for Cortex. On LoCoMo they are 1060, 1059 and 1058 against 1202, 1176 and 1191.
 
+By question type, means of the same three seeds:
+
+| Benchmark and question type | Questions | Base | Cortex |
+|---|---|---|---|
+| LongMemEval knowledge-update | 78 | 57.3% | **90.2%** |
+| LongMemEval temporal reasoning | 133 | 46.9% | **74.7%** |
+| LongMemEval multi-session | 133 | 52.6% | **69.2%** |
+| LongMemEval single-session preference | 30 | 54.4% | **81.1%** |
+| LongMemEval single-session user | 70 | 89.5% | **92.4%** |
+| LongMemEval single-session assistant | 56 | 94.6% | 93.5% |
+| LoCoMo temporal | 321 | 37.0% | **74.4%** |
+| LoCoMo single-hop | 841 | 86.0% | **89.5%** |
+| LoCoMo open-domain | 96 | 50.0% | 51.0% |
+| LoCoMo multi-hop | 282 | 59.9% | 53.1% |
+
 General ability, lm-evaluation-harness 0.4.13:
 
 | Benchmark | Base | Cortex |
