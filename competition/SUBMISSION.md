@@ -10,80 +10,48 @@
 
 ## What changed and why
 
-Long-term memory for assistants usually means sending your history to a large model in the cloud. Cortex does it on the device: a 3B model whose 4-bit file is 2 GB, small enough to run on a laptop with llama.cpp. Of the open models at 3B to 4B that I ran through the same test, it is the most accurate one that answers without long thinking. I built it as the memory reader inside [crag](https://crag.sh), my local memory tool for coding agents. The base Ministral 3B gets 38% of LongMemEval wrong, and most of its misses are about dates or about facts that changed over time.
+Long-term memory for assistants usually means sending your history to a large model in the cloud. Cortex does it on the device: a 3B model small enough to run on a laptop with llama.cpp. Its 4-bit build is 2 GB, though I scored the 4-bit build on v17 only. I built it as the memory reader inside [crag](https://crag.sh), my local memory tool for coding agents. The base Ministral 3B gets 41.3% of LongMemEval wrong, and most of its misses are on dates, facts that changed over time, or facts spread over several sessions.
 
-After training it gets 81% of LongMemEval-500 right, up from 62%, which removes 49% of its wrong answers. Knowledge-update questions went from 57% to 90%, and LoCoMo's date questions from 37% to 74%. I ran other small models through the same prompt, date tool and judge. granite-4.2-3b scores 364, Ministral-3-3B-Reasoning 355 and Qwen3-4B-Instruct-2507 347, against 403 for Cortex. Qwen3.5-4B scores 416, ahead of Cortex under this judge, though two of the five judges I compared put Cortex ahead. It is a larger model that thinks for a median of about 2,350 tokens per answer, where Cortex writes about 140. The 4-bit GGUF is 2.0 GB and scored 412 in one run with llama.cpp, so quantizing cost nothing measurable.
+The biggest gain came from taking date arithmetic away from the model. When it needs to count days it writes a call like `<date>2023-05-22 - 14 days</date>`, and the harness fills in the result before it continues.
 
-The biggest gain came from taking date arithmetic away from the model. When it needs to count days it writes a call like `<date>2023-05-22 - 14 days</date>`, and the harness fills in the result before it continues. Most of the LoCoMo improvement is on date questions.
+The training data is synthetic, because real chat logs don't come with correct answers. Each example starts from a timeline of an invented person's life, and the chats are written from that timeline, so I know the right answer to every question before any model answers it. DeepSeek V4.1 Flash and Qwen4-35B-A3B wrote the reasoning the model learns from, and I threw out every answer that didn't match. 20,432 examples are left. Each question also comes with a second one about the same chats that asks for something they never mention, so the model learns when "not in the history" is the right answer.
 
-The training data is synthetic, because real chat logs don't come with correct answers. Each example starts from a timeline of an invented person's life, and the chats are written from that timeline, so I know the right answer to every question before any model answers it. DeepSeek V4.1 Flash and Qwen4-35B-A3B wrote the reasoning the model learns from, and I threw out every answer that didn't match. 20,432 examples are left.
+The model is built in two steps, both with Halo. v17 is one epoch of Halo's SFT script on one H200, averaged with the base at 0.6 (WiSE-FT). In about 88 of 500 LongMemEval replies, v17 kept recalculating a date after it already had the answer and never wrote one.
 
-An earlier version learned to say "not in the history" to questions it could answer. To fix that, each training question now comes with a second question about the same chats that asks for something they never mention, so the model sees both cases side by side.
-
-Training is one epoch on one H200 with Halo's SFT script. Afterwards I average the weights with the base at 0.6 (WiSE-FT), which keeps math and general knowledge within about 2 points of the base. All the code is in `crag-memory/`, and Halo itself is unchanged.
+Cortex v18 fixes that with Halo's DPO trainer, on 3,715 preference pairs mined from v17's own replies to training prompts, at the point right after a date result: finishing is preferred over another calculation when the answer was already right (2,388 pairs), and another calculation over finishing when it was still wrong (1,327). LoRA rank 32, one epoch on 4×H200, adapter merged at half strength. I chose that strength on 1,124 held-out training-style chats, with no benchmark question: 807 right against v17's 806, and 26 calculation loops against 230. All the code is in `crag-memory/`; Halo itself is unchanged.
 
 ## Result
 
-Every number in this file comes from the eval command below and its judge, gpt-oss-120b at reasoning effort medium, which the command serves itself with fixed settings, so a rerun uses the same judge. The base model and Cortex run through the exact same command and settings, date tool included. The table gives means of eval seeds 0, 1 and 2 on one H100.
-
-| | Base | Cortex |
-|---|---|---|
-| LongMemEval-500, correct | 61.8% | **80.6%** |
-| LongMemEval-500, wrong | 38.2% | **19.4%** (49% fewer) |
-| LongMemEval, 300 questions never used in development | 66.2% | **83.1%** |
-| LongMemEval, 200 questions used to pick checkpoints up to v15 | 55.2% | **76.8%** |
-| LongMemEval knowledge-update | 57.3% | **90.2%** |
-| LongMemEval temporal reasoning | 46.9% | **74.7%** |
-| LoCoMo-1540, correct | 68.8% | **77.3%** |
-| LoCoMo temporal | 37.0% | **74.4%** |
-
-Per-seed counts on LongMemEval are 313, 310 and 304 for the base and 404, 400 and 405 for Cortex. On LoCoMo they are 1060, 1059 and 1058 against 1202, 1176 and 1191.
-
-By question type, means of the same three seeds:
+Every number below comes from the eval command and its judge, gpt-oss-120b at reasoning effort medium, which the command serves itself, so a rerun uses the same judge. The base and Cortex run through the same command and settings, date tool included: up to 16,384 new tokens, and the judge sees only the final answer. If a model repeats a date calculation or reaches 8, the tool turns off and the model must finish. Each side ran 3 times at temperature 0; the tables give means.
 
 | Benchmark and question type | Questions | Base | Cortex |
 |---|---|---|---|
-| LongMemEval knowledge-update | 78 | 57.3% | **90.2%** |
-| LongMemEval temporal reasoning | 133 | 46.9% | **74.7%** |
-| LongMemEval multi-session | 133 | 52.6% | **69.2%** |
-| LongMemEval single-session preference | 30 | 54.4% | **81.1%** |
-| LongMemEval single-session user | 70 | 89.5% | **92.4%** |
-| LongMemEval single-session assistant | 56 | 94.6% | 93.5% |
-| LoCoMo temporal | 321 | 37.0% | **74.4%** |
-| LoCoMo single-hop | 841 | 86.0% | **89.5%** |
-| LoCoMo open-domain | 96 | 50.0% | 51.0% |
-| LoCoMo multi-hop | 282 | 59.9% | 53.1% |
+| LongMemEval-500, correct | 500 | 58.7% | **79.5%** |
+| LongMemEval-500, wrong | 500 | 41.3% | **20.5%** (50% fewer) |
+| LongMemEval, outside the 200 used to pick checkpoints up to v15 | 300 | 63.6% | **80.9%** |
+| LongMemEval knowledge-update | 78 | 57.7% | **92.3%** |
+| LongMemEval temporal reasoning | 133 | 47.4% | **72.2%** |
+| LongMemEval multi-session | 133 | 43.9% | **69.7%** |
+| LongMemEval single-session preference | 30 | 56.7% | **63.3%** |
+| LongMemEval single-session user | 70 | 84.8% | **91.0%** |
+| LongMemEval single-session assistant | 56 | 91.1% | **96.4%** |
+| LoCoMo-1540, correct | 1,540 | 65.4% | **74.8%** |
+| LoCoMo temporal | 321 | 34.1% | **69.2%** |
+| LoCoMo single-hop | 841 | 85.9% | **88.6%** |
+| LoCoMo open-domain | 96 | 47.2% | 41.3% |
+| LoCoMo multi-hop | 282 | 46.5% | **51.3%** |
 
-General ability, lm-evaluation-harness 0.4.13:
+Per run, LongMemEval is 294, 292 and 295 for the base and 404, 395 and 393 for Cortex, of which 265, 264, 266 and 390, 382, 381 finished without the stop. LoCoMo is 998, 1020 and 1005 against 1154, 1152 and 1148. Cortex writes a median of about 124 tokens per answer, the base about 64.
 
-| Benchmark | Base | Cortex |
-|---|---|---|
-| GSM8K 8-shot CoT strict | 85.75 | 83.40 |
-| MMLU-Pro 5-shot | 47.61 | 45.34 |
-| ARC-Challenge chat | 83.79 | 85.15 |
-| IFEval prompt-level strict | 44.55 | 50.83 |
+Other models, means of 3 LongMemEval runs out of 500, each in the setting that suits it. Through the same command: Qwen3-4B-Instruct-2507 348, granite-4.2-3b 308, gemma-4-E4B 308, Phi-4-mini 229. Cortex is the best of the models that answer directly. Thinking models at their model cards' settings (`crag-memory/eval/thinking_eval.py`, no date tool, up to 32,768 tokens): Ministral-3-3B-Reasoning-2512 357, and Qwen3.5-4B 438, which scores higher than Cortex but thinks for a median of about 1,700 tokens per answer. For context, the LongMemEval paper's oracle setting reports GPT-4o at 87.0% and Llama-3.1-70B at 74.4% with a GPT-4o judge, which is not a like-for-like comparison.
 
-## Choosing the judge
+General ability on v17, the model v18 was trained from (lm-evaluation-harness 0.4.13), base against v17: GSM8K 85.75 / 83.40, MMLU-Pro 47.61 / 45.34, ARC-Challenge 83.79 / 85.15, IFEval 44.55 / 50.83.
 
-Judges disagree, so I picked the eval command's judge with a rule written down before testing any candidate: the open model that agrees most often with gpt-5.4-mini and DeepSeek V4.1 Flash on the 5,601 saved LongMemEval replies where those two agree. gpt-oss-120b at reasoning effort medium agreed on 98.1%, at effort low on 97.5% and gemma-4-31B-it on 96.0%. Every judge measures a large gain, but the absolute scores move:
+## Judge and test-set use
 
-| Judge | Base | Cortex | Qwen3.5-4B |
-|---|---|---|---|
-| gpt-oss-120b, effort medium (used) | 315 | 400 | 416 |
-| gpt-oss-120b, effort low | 309 | 393 | 415 |
-| gemma-4-31B-it | 323 | 389 | 331 |
-| gpt-5.4-mini | 324 | 404 | 396 |
-| DeepSeek V4.1 Flash | 315 | 408 | 413 |
+I picked the judge with a rule written down before testing any candidate: the open model that agrees most often with gpt-5.4-mini and DeepSeek V4.1 Flash on the 5,601 saved LongMemEval replies where those two agree. gpt-oss-120b at effort medium agreed on 98.1%, at effort low on 97.5%. Verdicts: `crag-memory/results/eval-command/judge-selection.jsonl`.
 
-These are single runs of LongMemEval-500, the same replies under each judge. Cortex and Qwen3.5-4B are close, and which one leads depends on the judge. All verdicts are in `crag-memory/results/eval-command/judge-selection.jsonl`.
-
-## Contamination
-
-None of the benchmark text is in the training data. The data generators never read LongMemEval or LoCoMo. I did borrow LongMemEval's date format for session headers and roughly its share of unanswerable questions, but no questions, answers or chats. To check, I compared the text of every training example with every question in LongMemEval-500, LoCoMo-1540 and both held-out sets, looking for shared five-word sequences. No training example is a copy of a test item, and the highest overlap score of any pair is 0.0. The check is `crag-memory/eval/contamination.py`, and its output is in `crag-memory/results/contamination.txt`.
-
-LongMemEval did play a part in development. Up to round v15 I used 200 of its 500 questions to decide which checkpoints and data mixes to keep, so those choices were tuned on part of the test set, and the final data still includes examples from those rounds. The examples themselves are synthetic and contain none of LongMemEval's text. The other 300 questions were never used for any decision before the final runs. On those 300 the base scores 66.2% and Cortex 83.1%, a gain of 16.9 points, against 21.7 points (55.2% to 76.8%) on the 200 I developed on. The two parts don't have the same mix of question types, so the gain is the number to compare, not the accuracy.
-
-In v16 and v17 the checkpoint was chosen on my own synthetic test sets of 667 and 457 questions, which the model never trains on, and only then run on LongMemEval and LoCoMo. For v17 that first choice was the 0.8 merge. Its regression check showed GSM8K down 6.8 points, so I also ran the 0.6 merge on GSM8K, MMLU-Pro, ARC and IFEval and then on LongMemEval and LoCoMo. I submitted 0.6 after seeing both merges' benchmark scores. The 0.8 merge scored higher on LongMemEval (414 against 404 of 500, judged by gpt-5.4-mini in that round), so the benchmark argued for the other merge, but the final choice was still made with the full benchmark results in view.
+The data generators never read LongMemEval or LoCoMo. MinHash similarity over 5-word shingles between every training example and every test question (`crag-memory/eval/contamination.py`) peaks at 0.0. LongMemEval did shape development: up to v15 I picked checkpoints on 200 of its questions, v16's data targeted the types weak on all 500, and v17's merge weight was checked on all 500. The v18 fix used no benchmark question. The full account is in the manifest's notes.
 
 ## How to reproduce
 
@@ -91,7 +59,7 @@ In v16 and v17 the checkpoint was chosen on my own synthetic test sets of 667 an
 docker run --rm --gpus all --ipc=host -v "$PWD:/w" -w /w --entrypoint python3 public.ecr.aws/whitecircle/halo:vllm-0.32.0 crag-memory/eval/memory_eval.py --model WhitehatD/Ministral-3B-Cortex --bench lme --seed 0 --work /tmp/memory-eval
 ```
 
-It needs one H100 80 GB and takes about 8 minutes, plus a one-time download of gpt-oss-120b. Pass `--model mistralai/Ministral-3-3B-Instruct-2512-BF16` for the base and `--bench locomo` for LoCoMo. Training: `crag-memory/configs/ministral3-3b-memory-sft-v17.yaml`.
+It needs one H100 80 GB and takes about 8 minutes, plus a one-time download of gpt-oss-120b. Pass `--model mistralai/Ministral-3-3B-Instruct-2512-BF16` for the base and `--bench locomo` for LoCoMo. Training: `crag-memory/configs/ministral3-3b-memory-sft-v17.yaml` (SFT), then `crag-memory/configs/ministral3-3b-stop-dpo.yaml` (DPO, `crag-memory/modal_stop_dpo.py`).
 
 ## What it builds on
 
@@ -99,7 +67,7 @@ The base model Ministral-3-3B-Instruct-2512, LongMemEval (Wu et al. 2024) and it
 
 ## Limits
 
-LongMemEval's oracle setting gives the reader only the sessions that hold the evidence, so retrieval over a much larger history is not tested. The model is tested in English only. On LoCoMo, multi-hop questions got worse, and most of the gain came from temporal questions. Multi-session questions are now the weakest type on LongMemEval. GSM8K and MMLU-Pro each dropped 2.3 points.
+LongMemEval's oracle setting gives the reader only the sessions that hold the evidence, so retrieval over a much larger history is not tested. The model is tested in English only. A larger thinking model, Qwen3.5-4B, scores higher at many more tokens. On LoCoMo, open-domain questions got worse, and most of the gain came from temporal questions. Single-session preference and multi-session are now the weakest types on LongMemEval. GSM8K and MMLU-Pro dropped on v17, and v18 was not re-measured on them or as a 4-bit build.
 
 ## Acknowledgment
 
