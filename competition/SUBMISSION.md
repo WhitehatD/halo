@@ -41,7 +41,7 @@ Every number below comes from the eval command, which serves its own judge (gpt-
 | LoCoMo open-domain | 96 | 47.2% | 41.3% |
 | LoCoMo multi-hop | 282 | 46.5% | **51.3%** |
 
-Run by run, the base got 294, 292 and 295 of 500 on LongMemEval and Cortex got 404, 395 and 393. Of Cortex's right answers, 390, 382 and 381 came without the tool being switched off (265, 264 and 266 for the base). On LoCoMo the base got 998, 1020 and 1005 of 1,540 and Cortex got 1154, 1152 and 1148. Cortex writes a median of about 124 tokens per answer and the base about 64.
+Run by run, the base got 294, 292 and 295 of 500 on LongMemEval and Cortex got 404, 395 and 393. Of Cortex's right answers, 390, 382 and 381 came without the tool being switched off (265, 264 and 266 for the base). On LoCoMo the base got 998, 1020 and 1005 of 1,540 and Cortex got 1154, 1152 and 1148. Cortex writes a median of about 124 tokens per answer and the base about 65.
 
 I also ran six other small models on LongMemEval, three times each, every one in the setting that suits it best. The ones that answer directly went through the same command as Cortex and scored 348 (Qwen3-4B-Instruct-2507), 308 (granite-4.2-3b), 308 (gemma-4-E4B) and 229 (Phi-4-mini), so Cortex is the best of that group. The two thinking models ran with their model cards' settings, thinking on, no date tool and up to 32,768 tokens (`crag-memory/eval/thinking_eval.py`). Ministral-3-3B-Reasoning-2512 scored 357. Qwen3.5-4B scored 438, higher than Cortex, but it thinks for a median of about 1,700 tokens per answer. For a rough sense of scale, the LongMemEval paper reports GPT-4o at 87.0% and Llama-3.1-70B at 74.4% in the same oracle setting, though with a GPT-4o judge, so those numbers aren't directly comparable.
 
