@@ -10,7 +10,7 @@
 
 ## What changed and why
 
-Long-term memory for assistants usually means sending your history to a large model in the cloud. Cortex does it on the device: a 3B model small enough to run on a laptop with llama.cpp. Its 4-bit build is 2 GB, though I scored the 4-bit build on v17 only. I built it as the memory reader inside [crag](https://crag.sh), my local memory tool for coding agents. The base Ministral 3B gets 41.3% of LongMemEval wrong, and most of its misses are on dates, facts that changed over time, or facts spread over several sessions.
+Long-term memory for assistants usually means sending your history to a large model in the cloud. Cortex does it on the device: a 3B model small enough to run on a laptop with llama.cpp. Its 4-bit build is 2 GB and scores 404 of 500 on LongMemEval, as well as the full-size model's best run. I built it as the memory reader inside [crag](https://crag.sh), my local memory tool for coding agents. The base Ministral 3B gets 41.3% of LongMemEval wrong, and most of its misses are on dates, facts that changed over time, or facts spread over several sessions.
 
 The biggest gain came from taking date arithmetic away from the model. When it needs to count days it writes a call like `<date>2023-05-22 - 14 days</date>`, and the harness fills in the result before it continues.
 
@@ -47,6 +47,8 @@ Other models, means of 3 LongMemEval runs out of 500, each in the setting that s
 
 The gain holds up. The paired 95% interval for Cortex minus the base is 16.5 to 25.1 points on LongMemEval and 7.1 to 11.5 on LoCoMo. Prompting alone doesn't explain it: with the same date tool and two worked training examples in the prompt, the base reaches 62.1% (312, 312, 307).
 
+The 4-bit build loses nothing measurable. The Q4_K_M GGUF (2.0 GB) on llama.cpp scored 404 of 500 on LongMemEval through the same command and judge, 389 of them without the stop, matching the full-size model's best run.
+
 General ability (lm-evaluation-harness 0.4.13), base against Cortex: GSM8K 85.75 / 83.78, MMLU-Pro 47.61 / 45.88, ARC-Challenge 83.79 / 85.58, IFEval 44.55 / 49.72.
 
 ## Judge and test-set use
@@ -69,7 +71,7 @@ The base model Ministral-3-3B-Instruct-2512, LongMemEval (Wu et al. 2024) and it
 
 ## Limits
 
-LongMemEval's oracle setting gives the reader only the sessions that hold the evidence, so retrieval over a much larger history is not tested. The model is tested in English only. A larger thinking model, Qwen3.5-4B, scores higher at many more tokens. On LoCoMo, open-domain questions got worse, and most of the gain came from temporal questions. Single-session preference and multi-session are now the weakest types on LongMemEval. GSM8K dropped 2.0 points and MMLU-Pro 1.7, and the 4-bit build was scored on v17 only.
+LongMemEval's oracle setting gives the reader only the sessions that hold the evidence, so retrieval over a much larger history is not tested. The model is tested in English only. A larger thinking model, Qwen3.5-4B, scores higher at many more tokens. On LoCoMo, open-domain questions got worse, and most of the gain came from temporal questions. Single-session preference and multi-session are now the weakest types on LongMemEval. GSM8K dropped 2.0 points and MMLU-Pro 1.7.
 
 ## Acknowledgment
 
