@@ -116,10 +116,10 @@ result:
     - {label: "LoCoMo multi-hop accuracy % (282 questions), mean of 3 runs", baseline: 46.5, value: 51.3}
     - {label: "LongMemEval, the 300 questions outside the 200 used to pick checkpoints up to v15, accuracy %, mean of 3 runs", baseline: 63.6, value: 80.9}
     - {label: "Judge agreement % with gpt-5.4-mini and DeepSeek V4.1 Flash on the 5,601 LongMemEval replies where those two agree: gpt-oss-120b at reasoning effort low (baseline) vs medium (value)", baseline: 97.50, value: 98.11}
-    - {label: "GSM8K 8-shot CoT strict, lm-eval 0.4.13, measured on v17 (the model v18 was trained from)", baseline: 85.75, value: 83.4}
-    - {label: "MMLU-Pro 5-shot exact match, measured on v17 (the model v18 was trained from)", baseline: 47.61, value: 45.34}
-    - {label: "ARC-Challenge chat exact match, measured on v17 (the model v18 was trained from)", baseline: 83.79, value: 85.15}
-    - {label: "IFEval prompt-level strict, measured on v17 (the model v18 was trained from)", baseline: 44.55, value: 50.83}
+    - {label: "GSM8K 8-shot CoT strict, lm-eval 0.4.13", baseline: 85.75, value: 83.78}
+    - {label: "MMLU-Pro 5-shot exact match", baseline: 47.61, value: 45.88}
+    - {label: "ARC-Challenge chat exact match", baseline: 83.79, value: 85.58}
+    - {label: "IFEval prompt-level strict", baseline: 44.55, value: 49.72}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -215,10 +215,10 @@ notes: |-           # free form: anything else the judges should know
 
   In v16 and v17 the checkpoint was chosen on my own synthetic test sets of 667 and 457 questions, which the model never trains on, and only then run on LongMemEval and LoCoMo. For v17 that first choice was the 0.8 merge. Its regression check showed GSM8K down 6.8 points, so I also ran the 0.6 merge on GSM8K, MMLU-Pro, ARC and IFEval and then on all of LongMemEval and LoCoMo. I kept 0.6 after seeing both merges' benchmark scores. The 0.8 merge scored higher on LongMemEval (414 against 404 of 500, judged by gpt-5.4-mini in that round), so the benchmark argued for the other merge, but the choice was still made with the full benchmark results in view.
 
-  The v18 fix used no benchmark question. The preference pairs come from v17's replies to training prompts, judged against the training answers, and the merge strength was chosen on the same two held-out sets (1,124 chats together) before v18 ran on LongMemEval or LoCoMo. The general-ability checks (GSM8K, MMLU-Pro, ARC, IFEval) and the 4-bit GGUF build (2 GB) were measured on v17 only; v18's 4-bit build is not measured.
+  The v18 fix used no benchmark question. The preference pairs come from v17's replies to training prompts, judged against the training answers, and the merge strength was chosen on the same two held-out sets (1,124 chats together) before v18 ran on LongMemEval or LoCoMo. The 4-bit GGUF build (2 GB) was scored on v17 only; v18's 4-bit build is not measured yet.
 
   The eval needs one 80 GB GPU and downloads gpt-oss-120b, about 65 GB, the first time.
-limitations: "LongMemEval's oracle setting only gives the model the sessions that contain the answer, up to about 100,000 tokens. I did not test search over a much bigger history. Training and testing are in English only. Qwen3.5-4B, a larger thinking model, scores higher on LongMemEval at about 1,700 tokens per answer. On LoCoMo the open-domain questions got worse, 47.2% to 41.3% of 96, and most of the LoCoMo gain is on date questions. Single-session-preference (63.3%) and multi-session (69.7%) are now the weakest types on LongMemEval. Measured on v17, GSM8K dropped from 85.75 to 83.4 and MMLU-Pro from 47.61 to 45.34; v18 was not re-measured on them, and its 4-bit build is not measured. All scores come from an LLM judge, and on v17's answers five judges gave between 389 and 408. The date tool needs a server that can continue a reply mid-turn, like vLLM with continue_final_message or llama-server's /completion route."     # free form: where it does not help, what it costs, what you did not test
+limitations: "LongMemEval's oracle setting only gives the model the sessions that contain the answer, up to about 100,000 tokens. I did not test search over a much bigger history. Training and testing are in English only. Qwen3.5-4B, a larger thinking model, scores higher on LongMemEval at about 1,700 tokens per answer. On LoCoMo the open-domain questions got worse, 47.2% to 41.3% of 96, and most of the LoCoMo gain is on date questions. Single-session-preference (63.3%) and multi-session (69.7%) are now the weakest types on LongMemEval. GSM8K dropped from 85.75 to 83.78 and MMLU-Pro from 47.61 to 45.88. v18's 4-bit build is not measured yet. All scores come from an LLM judge, and on v17's answers five judges gave between 389 and 408. The date tool needs a server that can continue a reply mid-turn, like vLLM with continue_final_message or llama-server's /completion route."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

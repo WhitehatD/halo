@@ -45,7 +45,7 @@ Per run, LongMemEval is 294, 292 and 295 for the base and 404, 395 and 393 for C
 
 Other models, means of 3 LongMemEval runs out of 500, each in the setting that suits it. Through the same command: Qwen3-4B-Instruct-2507 348, granite-4.2-3b 308, gemma-4-E4B 308, Phi-4-mini 229. Cortex is the best of the models that answer directly. Thinking models at their model cards' settings (`crag-memory/eval/thinking_eval.py`, no date tool, up to 32,768 tokens): Ministral-3-3B-Reasoning-2512 357, and Qwen3.5-4B 438, which scores higher than Cortex but thinks for a median of about 1,700 tokens per answer. For context, the LongMemEval paper's oracle setting reports GPT-4o at 87.0% and Llama-3.1-70B at 74.4% with a GPT-4o judge, which is not a like-for-like comparison.
 
-General ability on v17, the model v18 was trained from (lm-evaluation-harness 0.4.13), base against v17: GSM8K 85.75 / 83.40, MMLU-Pro 47.61 / 45.34, ARC-Challenge 83.79 / 85.15, IFEval 44.55 / 50.83.
+General ability (lm-evaluation-harness 0.4.13), base against Cortex: GSM8K 85.75 / 83.78, MMLU-Pro 47.61 / 45.88, ARC-Challenge 83.79 / 85.58, IFEval 44.55 / 49.72.
 
 ## Judge and test-set use
 
@@ -67,7 +67,7 @@ The base model Ministral-3-3B-Instruct-2512, LongMemEval (Wu et al. 2024) and it
 
 ## Limits
 
-LongMemEval's oracle setting gives the reader only the sessions that hold the evidence, so retrieval over a much larger history is not tested. The model is tested in English only. A larger thinking model, Qwen3.5-4B, scores higher at many more tokens. On LoCoMo, open-domain questions got worse, and most of the gain came from temporal questions. Single-session preference and multi-session are now the weakest types on LongMemEval. GSM8K and MMLU-Pro dropped on v17, and v18 was not re-measured on them or as a 4-bit build.
+LongMemEval's oracle setting gives the reader only the sessions that hold the evidence, so retrieval over a much larger history is not tested. The model is tested in English only. A larger thinking model, Qwen3.5-4B, scores higher at many more tokens. On LoCoMo, open-domain questions got worse, and most of the gain came from temporal questions. Single-session preference and multi-session are now the weakest types on LongMemEval. GSM8K dropped 2.0 points and MMLU-Pro 1.7, and the 4-bit build was scored on v17 only.
 
 ## Acknowledgment
 

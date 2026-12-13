@@ -1,0 +1,40 @@
+✓ Initialized. View run at 
+https://modal.com/apps/alex-89661/main/ap-Q7LwFqDoC0hHHzzktwTFBw
+✓ Created objects.
+├── ✓ Uploaded D:\playground\halo-private\crag-memory\eval\modal_regress.py
+└── ✓ Created Function run.
+v18
+|       Tasks       |Version|     Filter      |n-shot|        Metric         |   |Value |   |Stderr|
+|-------------------|------:|-----------------|-----:|-----------------------|---|-----:|---|------|
+|mmlu_pro           |    2.0|custom-extract   |     5|exact_match            |↑  |0.4588|±  |0.0044|
+| - biology         |    3.1|custom-extract   |     5|exact_match            |↑  |0.6820|±  |0.0174|
+| - business        |    3.1|custom-extract   |     5|exact_match            |↑  |0.4918|±  |0.0178|
+| - chemistry       |    3.1|custom-extract   |     5|exact_match            |↑  |0.4231|±  |0.0147|
+| - computer_science|    3.1|custom-extract   |     5|exact_match            |↑  |0.4634|±  |0.0247|
+| - economics       |    3.1|custom-extract   |     5|exact_match            |↑  |0.6066|±  |0.0168|
+| - engineering     |    3.1|custom-extract   |     5|exact_match            |↑  |0.3189|±  |0.0150|
+| - health          |    3.1|custom-extract   |     5|exact_match            |↑  |0.4792|±  |0.0175|
+| - history         |    3.1|custom-extract   |     5|exact_match            |↑  |0.4226|±  |0.0253|
+| - law             |    3.1|custom-extract   |     5|exact_match            |↑  |0.2552|±  |0.0131|
+| - math            |    3.1|custom-extract   |     5|exact_match            |↑  |0.5226|±  |0.0136|
+| - other           |    3.1|custom-extract   |     5|exact_match            |↑  |0.4513|±  |0.0164|
+| - philosophy      |    3.1|custom-extract   |     5|exact_match            |↑  |0.3727|±  |0.0217|
+| - physics         |    3.1|custom-extract   |     5|exact_match            |↑  |0.4188|±  |0.0137|
+| - psychology      |    3.1|custom-extract   |     5|exact_match            |↑  |0.5840|±  |0.0175|
+|arc_challenge_chat |    1.0|remove_whitespace|     0|exact_match            |↑  |0.8558|±  |0.0103|
+|gsm8k_cot_llama    |    4.0|flexible-extract |     8|exact_match            |↑  |0.8378|±  |0.0102|
+|                   |       |strict-match     |     8|exact_match            |↑  |0.8378|±  |0.0102|
+|ifeval             |    4.0|none             |     0|inst_level_loose_acc   |↑  |0.6703|±  |   N/A|
+|                   |       |none             |     0|inst_level_strict_acc  |↑  |0.6163|±  |   N/A|
+|                   |       |none             |     0|prompt_level_loose_acc |↑  |0.5582|±  |0.0214|
+|                   |       |none             |     0|prompt_level_strict_acc|↑  |0.4972|±  |0.0215|
+
+| Groups |Version|    Filter    |n-shot|  Metric   |   |Value |   |Stderr|
+|--------|------:|--------------|-----:|-----------|---|-----:|---|-----:|
+|mmlu_pro|      2|custom-extract|     5|exact_match|↑  |0.4588|±  |0.0044|
+
+
+Stopping app - local entrypoint completed.
+[modal-client] 2026-12-13T03:33:51+0200 Timed out waiting for final app logs.
+✓ App completed. View run at 
+https://modal.com/apps/alex-89661/main/ap-Q7LwFqDoC0hHHzzktwTFBw
