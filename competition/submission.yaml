@@ -193,7 +193,7 @@ final_review: true
 #   3. Upload the archive to a Hugging Face repository, public by your final submission, and list its
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
-trajectories: []
+trajectories: ["https://huggingface.co/datasets/WhitehatD/cortex-trajectories"]
 builds_on: ["mistralai/Ministral-3-3B-Instruct-2512-BF16 (base model, Apache-2.0)", "LongMemEval: Wu et al. 2024, arXiv 2410.10813; data xiaowu0162/longmemeval-cleaned and its judge prompts", "LoCoMo: Maharana et al. 2024, github.com/snap-research/locomo (eval data)", "Mem0 LoCoMo judge prompt: github.com/mem0ai/mem0, evaluation/metrics/llm_judge.py", "WiSE-FT weight interpolation: Wortsman et al. 2022, arXiv 2109.01903", "FactGuard unanswerable-twin idea: arXiv 2504.05607", "HuggingFaceH4/ultrachat_200k (distractor sessions and self-distillation prompts)", "Kwai-Klear/GoLongRL and its reward code (RL experiments in crag-memory/rl/, not in the final model)", "Data generators: DeepSeek V4.1 Flash, Qwen4-35B-A3B; judges: gpt-oss-120b, gpt-5.4-mini, DeepSeek V4.1 Flash", "vLLM, llama.cpp b12972, EleutherAI lm-evaluation-harness 0.4.13"]       # anyone else's published work you reused. You only get credit for what you add on top.
 writeup: "https://cortex.crag.sh"         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
