@@ -45,6 +45,8 @@ Per run, LongMemEval is 294, 292 and 295 for the base and 404, 395 and 393 for C
 
 Other models, means of 3 LongMemEval runs out of 500, each in the setting that suits it. Through the same command: Qwen3-4B-Instruct-2507 348, granite-4.2-3b 308, gemma-4-E4B 308, Phi-4-mini 229. Cortex is the best of the models that answer directly. Thinking models at their model cards' settings (`crag-memory/eval/thinking_eval.py`, no date tool, up to 32,768 tokens): Ministral-3-3B-Reasoning-2512 357, and Qwen3.5-4B 438, which scores higher than Cortex but thinks for a median of about 1,700 tokens per answer. For context, the LongMemEval paper's oracle setting reports GPT-4o at 87.0% and Llama-3.1-70B at 74.4% with a GPT-4o judge, which is not a like-for-like comparison.
 
+The gain holds up. The paired 95% interval for Cortex minus the base is 16.5 to 25.1 points on LongMemEval and 7.1 to 11.5 on LoCoMo. Prompting alone doesn't explain it: with the same date tool and two worked training examples in the prompt, the base reaches 62.1% (312, 312, 307).
+
 General ability (lm-evaluation-harness 0.4.13), base against Cortex: GSM8K 85.75 / 83.78, MMLU-Pro 47.61 / 45.88, ARC-Challenge 83.79 / 85.58, IFEval 44.55 / 49.72.
 
 ## Judge and test-set use

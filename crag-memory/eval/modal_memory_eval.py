@@ -21,17 +21,17 @@ image = (
     .run_commands("python3 -m pip install --no-cache-dir grpclib")
     .env({"HF_HOME": "/mnt/halo/hf", "VLLM_NO_USAGE_STATS": "1"})
 )
-for name in ("eval/memory_eval.py", "openai_chat.py", "datetool.py"):
+for name in ("eval/memory_eval.py", "openai_chat.py", "datetool.py", "eval/fewshot_v17_train.json"):
     image = image.add_local_file(HERE / name, f"/w/crag-memory/{name}")
 volume = modal.Volume.from_name("halo-runs", version=2)
 
 
 @app.function(image=image, gpu="H100", volumes={"/mnt/halo": volume}, timeout=5 * 3600, max_containers=6)
 def run(job: str) -> str:
-    model, bench, seed = job.split()
+    model, bench, seed, *extra = job.split()
     started = time.time()
     p = subprocess.run(["python3", "crag-memory/eval/memory_eval.py", "--model", model, "--bench", bench,
-                        "--seed", seed, "--work", WORK], capture_output=True, text=True, cwd="/w")
+                        "--seed", seed, "--work", WORK, *extra], capture_output=True, text=True, cwd="/w")
     volume.commit()
     summary = [line for line in p.stdout.splitlines() if line.startswith('{"protocol"')]
     return (f"JOB {job} MIN {(time.time() - started) / 60:.1f} RC {p.returncode} "

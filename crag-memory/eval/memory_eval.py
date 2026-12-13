@@ -218,6 +218,9 @@ def main() -> None:
                         help="total generated tokens per question, including recovery (default: %(default)s)")
     parser.add_argument("--limit", type=int, default=None, help="score the first N questions only (a smoke run)")
     parser.add_argument("--workers", type=int, default=64)
+    parser.add_argument("--fewshot", type=pathlib.Path, default=None,
+                        help="JSON list of {user, assistant} worked examples put before each question (a prompt-only "
+                             "control for the base model)")
     args = parser.parse_args()
     if args.max_tokens < 2:
         parser.error("--max_tokens must allow at least one generation token and one recovery token")
@@ -232,6 +235,12 @@ def main() -> None:
     tag = f"{args.bench}-{model_tag}-{EVAL_PROTOCOL}-s{args.seed}-t{args.temperature:g}-n{args.max_tokens}"
     if args.limit is not None:
         tag += f"-limit{args.limit}"
+    if args.fewshot is not None:
+        shots = json.loads(args.fewshot.read_text(encoding="utf-8"))
+        turns = [m for x in shots for m in ({"role": "user", "content": x["user"]},
+                                             {"role": "assistant", "content": x["assistant"]})]
+        items = [{**x, "messages": [x["messages"][0], *turns, *x["messages"][1:]]} for x in items]
+        tag += f"-fewshot{len(shots)}"
 
     reader_context = READER_PROMPT_WINDOW[args.bench] + args.max_tokens + TOOL_CONTEXT_HEADROOM
     reader_flags = ["--generation-config", "vllm"]

@@ -93,6 +93,10 @@ result:
     - {label: "LongMemEval-500 correct, run 2", baseline: 292, value: 395}
     - {label: "LongMemEval-500 correct, run 3", baseline: 295, value: 393}
     - {label: "LongMemEval-500 accuracy %, mean of 3 runs", baseline: 58.7, value: 79.5}
+    - {label: "LongMemEval-500 accuracy %, mean of 3 runs: base with the date-tool rule and two worked training examples in the prompt (baseline) vs Cortex (value)", baseline: 62.1, value: 79.5}
+    - {label: "LongMemEval-500 base with two worked examples, correct per run (3 runs)", baseline: 312, value: 307}
+    - {label: "Paired bootstrap 95% interval of the Cortex minus base gain, LongMemEval points, over 500 questions (lower, upper)", baseline: 16.5, value: 25.1}
+    - {label: "Paired bootstrap 95% interval of the Cortex minus base gain, LoCoMo points, over 1,540 questions (lower, upper)", baseline: 7.1, value: 11.5}
     - {label: "LongMemEval-500 correct and finished natively (no stop needed), run 1", baseline: 265, value: 390}
     - {label: "LongMemEval-500 correct and finished natively (no stop needed), run 2", baseline: 264, value: 382}
     - {label: "LongMemEval-500 correct and finished natively (no stop needed), run 3", baseline: 266, value: 381}
